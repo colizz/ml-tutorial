@@ -1,5 +1,14 @@
 # Machine Learning Short Exercise at CMSDAS@CERN 2026
 
+> [!NOTE]
+> **Disclaimer**
+>
+> This branch is a public copy of the [original GitLab repository](https://gitlab.cern.ch/cms-analysis/cmsdas/cern/short-ex-mlg) for the Machine Learning Short Exercise at CMSDAS@CERN 2026.
+>
+> The original tutorial materials were prepared by Sabrina Giorgetti, Congqiao Li, and Filip Bilandzija. **Part 1 (Classification with BDTs and DNNs)** and **Part 3 (Transformers)** were developed by Congqiao Li ([@colizz](https://github.com/colizz)), the owner of this GitHub repository.
+>
+> Some personal and internal information has been removed or anonymized for public distribution.
+
 This is the repository for the Machine Learning Short Exercise (`short-ex-mlg`) at the CMSDAS@CERN 2026 school.
 
 ## Exercises

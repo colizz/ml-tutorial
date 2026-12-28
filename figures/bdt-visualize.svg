@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 320" width="900" height="320" font-family="Helvetica, Arial, sans-serif">
+  <rect width="900" height="320" fill="#ffffff"/>
+  <defs>
+    <g id="tree">
+      <g stroke="#888" stroke-width="1.5" fill="none">
+        <line x1="120" y1="80" x2="60" y2="120"/>
+        <line x1="120" y1="80" x2="180" y2="120"/>
+        <line x1="60" y1="150" x2="30" y2="200"/>
+        <line x1="60" y1="150" x2="90" y2="200"/>
+        <line x1="180" y1="150" x2="150" y2="200"/>
+        <line x1="180" y1="150" x2="210" y2="200"/>
+      </g>
+      <g fill="#eef2f7" stroke="#4a5b70" stroke-width="1.5">
+        <rect x="75" y="50" width="90" height="30" rx="6"/>
+        <rect x="20" y="120" width="80" height="30" rx="6"/>
+        <rect x="140" y="120" width="80" height="30" rx="6"/>
+      </g>
+      <g font-size="11" fill="#666" text-anchor="middle">
+        <text x="82" y="98">yes</text>
+        <text x="158" y="98">no</text>
+      </g>
+    </g>
+  </defs>
+
+  <!-- Tree 1 -->
+  <g transform="translate(30,0)">
+    <text x="120" y="32" font-size="16" font-weight="bold" text-anchor="middle" fill="#222">Tree 1</text>
+    <use href="#tree"/>
+    <g font-size="14" text-anchor="middle" fill="#222">
+      <text x="120" y="70">x₁ &lt; c₁ ?</text>
+      <text x="60" y="140">x₂ &lt; c₂ ?</text>
+      <text x="180" y="140">x₃ &lt; c₃ ?</text>
+    </g>
+    <circle cx="30" cy="212" r="12" fill="#3b73b9"/>
+    <circle cx="90" cy="212" r="12" fill="#e07b39"/>
+    <circle cx="150" cy="212" r="12" fill="#3b73b9"/>
+    <circle cx="210" cy="212" r="12" fill="#e07b39"/>
+  </g>
+
+  <text x="295" y="140" font-size="28" text-anchor="middle" fill="#444">+</text>
+
+  <!-- Tree 2 -->
+  <g transform="translate(320,0)">
+    <text x="120" y="32" font-size="16" font-weight="bold" text-anchor="middle" fill="#222">Tree 2</text>
+    <use href="#tree"/>
+    <g font-size="14" text-anchor="middle" fill="#222">
+      <text x="120" y="70">x₄ &lt; c₄ ?</text>
+      <text x="60" y="140">x₁ &lt; c₅ ?</text>
+      <text x="180" y="140">x₂ &lt; c₆ ?</text>
+    </g>
+    <circle cx="30" cy="212" r="12" fill="#e07b39"/>
+    <circle cx="90" cy="212" r="12" fill="#3b73b9"/>
+    <circle cx="150" cy="212" r="12" fill="#e07b39"/>
+    <circle cx="210" cy="212" r="12" fill="#3b73b9"/>
+    <text x="120" y="250" font-size="12" font-style="italic" text-anchor="middle" fill="#555">corrects the errors of tree 1</text>
+  </g>
+
+  <text x="600" y="140" font-size="28" text-anchor="middle" fill="#444">+ … +</text>
+
+  <!-- Tree N -->
+  <g transform="translate(640,0)">
+    <text x="120" y="32" font-size="16" font-weight="bold" text-anchor="middle" fill="#222">Tree N</text>
+    <use href="#tree"/>
+    <g font-size="14" text-anchor="middle" fill="#222">
+      <text x="120" y="70">x₃ &lt; c₇ ?</text>
+      <text x="60" y="140">x₅ &lt; c₈ ?</text>
+      <text x="180" y="140">x₄ &lt; c₉ ?</text>
+    </g>
+    <circle cx="30" cy="212" r="12" fill="#3b73b9"/>
+    <circle cx="90" cy="212" r="12" fill="#e07b39"/>
+    <circle cx="150" cy="212" r="12" fill="#e07b39"/>
+    <circle cx="210" cy="212" r="12" fill="#3b73b9"/>
+    <text x="120" y="250" font-size="12" font-style="italic" text-anchor="middle" fill="#555">corrects the errors of trees 1 … N−1</text>
+  </g>
+
+  <!-- Output -->
+  <line x1="30" y1="268" x2="880" y2="268" stroke="#ddd" stroke-width="1"/>
+  <text x="450" y="298" font-size="16" text-anchor="middle" fill="#222">BDT score = sum of all tree outputs → probability</text>
+  <text x="450" y="314" font-size="11" text-anchor="middle" fill="#555"><tspan fill="#e07b39" font-weight="bold">●</tspan> signal-like leaf   <tspan fill="#3b73b9" font-weight="bold">●</tspan> background-like leaf   ·   x = input variables, c = cut values learned in training</text>
+</svg>

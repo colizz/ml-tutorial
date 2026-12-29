@@ -1,0 +1,56 @@
+name: Publish winter26
+
+on:
+  push:
+    branches: [v2026-12-hainnu]
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - name: Update only the winter26 directory on gh-pages
+        shell: bash
+        run: |
+          set -euo pipefail
+          site="$RUNNER_TEMP/site"
+          ref=$(git ls-remote --heads origin refs/heads/gh-pages)
+          if [[ -n "$ref" ]]; then
+            git fetch --depth=1 origin refs/heads/gh-pages
+            git worktree add --detach "$site" FETCH_HEAD
+          else
+            git worktree add --orphan -b gh-pages "$site"
+          fi
+
+          # Keep all other courses and the site landing page intact.
+          mkdir -p "$site/winter26"
+          rsync -a --delete index.html chapter*.html assets playground data SOURCES.md "$site/winter26/"
+          git -C "$site" add -f -A -- winter26
+          if ! git -C "$site" diff --cached --quiet; then
+            git -C "$site" -c user.name=github-actions[bot] \
+              -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
+              commit -m "Update winter26 from $GITHUB_SHA"
+            git push origin "$(git -C "$site" rev-parse HEAD):refs/heads/gh-pages"
+          fi
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: pages

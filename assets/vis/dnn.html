@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>跟随一个喷注穿过 DNN</title>
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="dnn.css">
+<script defer src="common.js"></script>
+<script defer src="dnn.js?v=3"></script>
+</head>
+<body>
+<main>
+  <div id="loading" class="top" role="status">正在载入 DNN 权重和喷注样本…</div>
+  <div id="demo" hidden>
+    <div class="top">
+      <div class="tools"><label for="sample">示例喷注</label><select id="sample"></select><span id="event"></span></div>
+      <div class="tools"><span id="state"></span><button id="reset">↺ 复位</button></div>
+    </div>
+    <div id="network" class="paper">
+      <section>
+        <button class="stage" data-layer="0" aria-pressed="true">输入层</button>
+        <div class="subtitle">21 个变量</div>
+        <div class="map"><div class="grid" id="input" role="group" aria-label="标准化输入"></div></div>
+        <div class="status">标准化后的数值</div>
+      </section>
+      <section>
+        <button class="stage" data-layer="1" aria-pressed="false">隐藏层 1</button>
+        <div class="subtitle">21 → 256</div>
+        <div class="map"><div class="grid" id="h1" role="group" aria-label="隐藏层 1"></div></div>
+        <div class="status" id="status1"></div>
+      </section>
+      <section>
+        <button class="stage" data-layer="2" aria-pressed="false">隐藏层 2</button>
+        <div class="subtitle">256 → 256</div>
+        <div class="map"><div class="grid" id="h2" role="group" aria-label="隐藏层 2"></div></div>
+        <div class="status" id="status2"></div>
+      </section>
+      <section>
+        <button class="stage" data-layer="3" aria-pressed="false">输出层</button>
+        <div class="subtitle">256 → 3 · softmax</div>
+        <div class="map" id="scores"></div>
+        <div class="status" id="prediction" aria-live="polite"></div>
+      </section>
+    </div>
+    <div class="top guide">
+      <div class="tools" aria-label="隐藏层显示的数值"><button id="pre" aria-pressed="false">ReLU 前</button><button id="post" aria-pressed="true">ReLU 后</button></div>
+      <div class="legend">负值 <i></i> 正值 <span>浅色接近 0</span></div>
+      <span id="hover">点击色块或分数，查看计算过程</span>
+    </div>
+    <div id="detail">
+      <div class="tools">
+        <h2 id="title"></h2>
+        <div class="tools"><button id="prev" aria-label="上一个数值">←</button><output id="position"></output><button id="next" aria-label="下一个数值">→</button></div>
+      </div>
+      <div id="feature">
+        <div class="info">
+          <div><code id="field"></code><p id="normal"></p></div>
+          <div>
+            <div class="tools"><label for="value">标准化输入</label><output for="value" id="amount"></output><button id="original">恢复原值</button></div>
+            <input id="value" type="range" step="0.01">
+            <p class="hint">试着只改这一个输入，看看三个分数如何变化。</p>
+          </div>
+        </div>
+      </div>
+      <div id="neuron" hidden>
+        <div class="info">
+          <div><code id="calc"></code><p id="explain"></p><button id="switch"></button></div>
+          <div><p class="hint">权重 × 输入（按绝对值取前三项，点击可回到上一层）</p><div id="terms"></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="foot"><span id="source"></span><span>每个隐藏层有 256 个格子，每格代表一个神经元。</span></div>
+  </div>
+</main>
+</body>
+</html>

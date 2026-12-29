@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>同一个喷注，两种输入</title>
+<link rel="stylesheet" href="base.css">
+<style>
+.columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.side+.side{border-left:1px solid var(--line)}
+.heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:15px 4% 8px;background:linear-gradient(to bottom,var(--ivory),#faf9f2)}
+.heading small{font:12px var(--mono);color:var(--muted)}
+.scene{height:clamp(255px,28vw,336px);position:relative;background-image:linear-gradient(180deg,#faf9f2 0%,transparent 15%,transparent 85%,#faf9f2 100%),radial-gradient(#ccd3cabb .7px,transparent .7px)}
+.scene canvas{height:100%}
+.panel{padding:10px 4% 13px;border-top:1px solid var(--line)}
+.panel .line{justify-content:space-between;gap:4px}
+.dim{font:600 21px Georgia,var(--serif);color:var(--teal)}
+#list{display:flex;gap:3px;align-items:center;flex-wrap:wrap}
+#list button{padding:0 4px;font:12px/21px var(--mono)}
+#list button[aria-pressed=true]{background:var(--russet);border-color:var(--russet)}
+.legend{font-size:12px;color:var(--muted);display:flex;gap:14px;flex-wrap:wrap;justify-content:center;line-height:1.6;padding:6px 8px 9px;background:#faf9f2}
+.legend span:before{content:"";display:inline-block;width:18px;height:2px;vertical-align:.3em;background:var(--teal);margin-right:6px}
+.legend span:last-child:before{background:var(--russet)}
+#matrix,#vector{cursor:crosshair;height:34px;touch-action:pan-y}
+.blocks{margin:6px 0 11px;height:34px}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(11,auto);grid-auto-flow:column;column-gap:4%;font-size:12px}
+.entry{display:flex;gap:6px;align-items:baseline;line-height:1.72;border-bottom:1px solid var(--hair);white-space:nowrap}
+.entry i{color:#70817b;font:10px var(--mono);font-style:normal}
+.entry code{margin-left:auto;color:var(--teal)}
+.entry[title]{cursor:help}
+.entry:hover,.entry.hot{background:var(--tint)}
+.entry.shared{color:var(--russet)}
+.entry.shared code{color:var(--russet)}
+.tip{position:fixed;z-index:2;background:#fffef8f7;padding:10px 13px 12px;box-shadow:0 5px 24px #24342923;border:1px solid #b6c9c1;border-top:3px solid var(--russet);pointer-events:none;width:min(490px,calc(100vw - 16px))}
+.tip h3{margin-bottom:5px}
+.nt{color:var(--russet)}
+#colkey{overflow-wrap:anywhere;font-size:12px}
+#colkey:empty{display:none}
+small.hint{font-size:12px}
+@media(max-width:1040px) and (min-width:721px),(max-width:490px) {
+ .entry{gap:4px;font-size:11px}.entry i{display:none}.fields{column-gap:3%}.panel{padding-left:2.8%;padding-right:2.8%}
+ .heading small{display:none}
+}
+@media(max-width:359px){.fields{grid-template-columns:1fr;grid-template-rows:auto;grid-auto-flow:row;font-size:13px}.fields .entry{font-size:12px}.entry i{display:inline}}
+@media(max-width:720px){.columns{grid-template-columns:1fr}.side+.side{border-left:0;border-top:1px solid var(--line)}.scene{height:clamp(240px,65vw,315px)}}
+@media(max-width:760px){.tip{padding:9px}.tip .fields{grid-template-columns:1fr 1fr;grid-template-rows:repeat(11,auto);grid-auto-flow:column;column-gap:7px}.tip .entry{font-size:10.5px;gap:3px}.tip .entry i{display:none}}
+@media(max-width:421px),(min-width:721px) and (max-width:860px) {
+  .fields .entry{font-size:10.8px;gap:3px}
+  .fields .entry i{display:none}
+  .fields{column-gap:2%}
+  #list {gap:2px}
+  #list button {padding:0 3px}
+  #list+span{display:none}
+  .legend{font-size:11px;gap:5px}
+}
+@media(max-width:359px){
+  .tip .fields .entry{font-size:9.5px}.fields .entry{font-size:12px}
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <div><b id="event">JetSet</b>　<span class="hint">拖动旋转，悬停查看径迹。点击可选中。</span></div>
+    <div class="tools">
+      <label><input id="sync" type="checkbox" checked> 联动视角</label>
+      <button id="reset"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 10a7 7 0 1 1 2 5M3 4v6h6"/></svg>复位</button>
+    </div>
+  </div>
+  <div class="columns">
+    <section class="side">
+      <div class="heading"><h2><span class="k">A</span> 喷注的统计量</h2><small>DNN</small></div>
+      <div class="scene paper"><canvas id="left" aria-label="喷注空间示意图，方向键旋转" tabindex="0"></canvas></div>
+      <div class="legend"><span>|d₀| &lt; 0.2 mm</span><span>|d₀| ≥ 0.2 mm</span></div>
+      <div class="panel">
+        <div class="line"><b class="dim">1 × 21</b><span class="hint">每个喷注压缩成一个固定长度向量</span></div>
+        <div class="blocks"><canvas id="vector" aria-label="固定的 21 个特征"></canvas></div>
+        <div class="line"><span class="hint">第 10–21 项保留寿命符号，位移以 mm 为单位</span></div>
+        <div id="summary" class="fields"></div>
+      </div>
+    </section>
+    <section class="side">
+      <div class="heading"><h2><span class="k">B</span> 逐条径迹的测量</h2><small>TRANSFORMER</small></div>
+      <div class="scene paper"><canvas id="right" aria-label="逐条查看喷注中的径迹，方向键旋转" tabindex="0"></canvas></div>
+      <div class="legend"><span>各行前 19 列为径迹测量</span><span>末 2 列共享</span></div>
+      <div class="panel">
+        <div class="line"><b id="dim" class="dim">N × 21</b><div id="list" role="group" aria-label="径迹编号"></div></div>
+        <div class="blocks"><canvas id="matrix" aria-label="逐条径迹的 21 个输入特征。点选任意一行切换径迹。"></canvas></div>
+        <div class="line"><span class="nt" id="row"></span><span class="hint">有效行数随喷注改变</span></div>
+        <div id="record" class="fields"></div>
+      </div>
+    </section>
+  </div>
+  <div class="foot">
+    <span>两图取自同一喷注。圆锥、曲率与放大的顶点偏移仅作示意，表中为模拟样本中标准化前的变量。</span>
+    <span class="num" id="colkey"></span>
+  </div>
+</main>
+<div id="tip" class="tip" hidden><h3></h3><div class="fields"></div></div>
+<script src="common.js"></script>
+<script src="jets.js"></script>
+</body>
+</html>

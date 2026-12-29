@@ -1,0 +1,153 @@
+{
+    "event": 31590324,
+    "rawIndex": 42,
+    "jet": {
+        "pt": 116206.390625,
+        "eta": -0.1207275390625,
+        "phi": 2.5,
+        "mass": 8410.9208984375,
+        "ptFromTruthJet": 112083.703125,
+        "etaFromTruthJet": -0.1264336258172989,
+        "phiFromTruthJet": 2.496920108795166,
+        "mFromTruthJet": 9318.89453125,
+        "HadronConeExclTruthLabelID": 5
+    },
+    "hadrons": [
+        {
+            "pdgId": -521,
+            "barcode": 451,
+            "ftagTruthParentBarcode": 0,
+            "pt": 69847.34375,
+            "mass": 5279.169921875,
+            "deta": -0.008056640625,
+            "dphi": -0.00010538101196289062,
+            "decayVertexDPhi": -0.00010538101196289062,
+            "decayVertexZ": -0.5556640625,
+            "Lxy": 4.921875
+        },
+        {
+            "pdgId": 421,
+            "barcode": 453,
+            "ftagTruthParentBarcode": 451,
+            "pt": 20632.81640625,
+            "mass": 1864.800048828125,
+            "deta": -0.0285186767578125,
+            "dphi": -0.036651611328125,
+            "decayVertexDPhi": -0.003368377685546875,
+            "decayVertexZ": -0.60009765625,
+            "Lxy": 5.40234375
+        }
+    ],
+    "tracks": [
+        {
+            "pt": 7278.544921875,
+            "ptfrac": 0.05665145814418793,
+            "theta": 1.69921875,
+            "lifetimeSignedD0": 0.438720703125,
+            "lifetimeSignedZ0SinTheta": 0.10345458984375,
+            "ftagTruthParentBarcode": 451,
+            "ftagTruthVertexIndex": 5,
+            "ftagTruthOriginLabel": 3
+        },
+        {
+            "pt": 8362.0302734375,
+            "ptfrac": 0.06508460640907288,
+            "theta": 1.6484375,
+            "lifetimeSignedD0": 0.380859375,
+            "lifetimeSignedZ0SinTheta": 0.17626953125,
+            "ftagTruthParentBarcode": 453,
+            "ftagTruthVertexIndex": 7,
+            "ftagTruthOriginLabel": 4
+        },
+        {
+            "pt": 9712.546875,
+            "ptfrac": 0.0755961462855339,
+            "theta": 1.6357421875,
+            "lifetimeSignedD0": 0.1947021484375,
+            "lifetimeSignedZ0SinTheta": 0.26904296875,
+            "ftagTruthParentBarcode": 451,
+            "ftagTruthVertexIndex": 5,
+            "ftagTruthOriginLabel": 3
+        },
+        {
+            "pt": 2267.62841796875,
+            "ptfrac": 0.01764974370598793,
+            "theta": 1.75390625,
+            "lifetimeSignedD0": 0.3232421875,
+            "lifetimeSignedZ0SinTheta": 0.309814453125,
+            "ftagTruthParentBarcode": 451,
+            "ftagTruthVertexIndex": 5,
+            "ftagTruthOriginLabel": 3
+        },
+        {
+            "pt": 17883.517578125,
+            "ptfrac": 0.13919366896152496,
+            "theta": 1.6875,
+            "lifetimeSignedD0": 0.1156005859375,
+            "lifetimeSignedZ0SinTheta": 0.005748748779296875,
+            "ftagTruthParentBarcode": 451,
+            "ftagTruthVertexIndex": 5,
+            "ftagTruthOriginLabel": 3
+        },
+        {
+            "pt": 3028.868408203125,
+            "ptfrac": 0.023574741557240486,
+            "theta": 1.75,
+            "lifetimeSignedD0": 0.1826171875,
+            "lifetimeSignedZ0SinTheta": 0.26123046875,
+            "ftagTruthParentBarcode": 451,
+            "ftagTruthVertexIndex": 5,
+            "ftagTruthOriginLabel": 3
+        },
+        {
+            "pt": 3866.970703125,
+            "ptfrac": 0.03009798564016819,
+            "theta": 1.7275390625,
+            "lifetimeSignedD0": 0.03179931640625,
+            "lifetimeSignedZ0SinTheta": 0.2086181640625,
+            "ftagTruthParentBarcode": 453,
+            "ftagTruthVertexIndex": 7,
+            "ftagTruthOriginLabel": 4
+        },
+        {
+            "pt": 3046.6923828125,
+            "ptfrac": 0.023713471367955208,
+            "theta": 1.50390625,
+            "lifetimeSignedD0": 0.0192413330078125,
+            "lifetimeSignedZ0SinTheta": 0.0162506103515625,
+            "ftagTruthParentBarcode": 0,
+            "ftagTruthVertexIndex": 0,
+            "ftagTruthOriginLabel": 2
+        },
+        {
+            "pt": 15051.7802734375,
+            "ptfrac": 0.11715326458215714,
+            "theta": 1.75,
+            "lifetimeSignedD0": 0.006885528564453125,
+            "lifetimeSignedZ0SinTheta": 0.021942138671875,
+            "ftagTruthParentBarcode": 0,
+            "ftagTruthVertexIndex": 0,
+            "ftagTruthOriginLabel": 2
+        },
+        {
+            "pt": 6505.96142578125,
+            "ptfrac": 0.05063817277550697,
+            "theta": 1.732421875,
+            "lifetimeSignedD0": 0.0037174224853515625,
+            "lifetimeSignedZ0SinTheta": 0.020233154296875,
+            "ftagTruthParentBarcode": 0,
+            "ftagTruthVertexIndex": 0,
+            "ftagTruthOriginLabel": 2
+        },
+        {
+            "pt": 1284.1649169921875,
+            "ptfrac": 0.009995104745030403,
+            "theta": 1.693359375,
+            "lifetimeSignedD0": -0.042816162109375,
+            "lifetimeSignedZ0SinTheta": -0.040618896484375,
+            "ftagTruthParentBarcode": 0,
+            "ftagTruthVertexIndex": 0,
+            "ftagTruthOriginLabel": 2
+        }
+    ]
+}

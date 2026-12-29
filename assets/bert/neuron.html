@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BERT · 神经元视图</title>
+<link rel="stylesheet" href="attention.css">
+<script defer src="single.js"></script>
+<script defer src="attention.js"></script>
+</head>
+<body data-mode="neuron">
+<main>
+<header><h1>神经元视图</h1><span>BERT · base uncased</span><button id="reset">重置</button></header>
+<div class="toolbar">
+  <label>层 <select id="layer"></select></label>
+  <div class="heads"><span>头</span><div id="heads" role="group" aria-label="注意力头"></div></div>
+  <div id="filters"></div>
+</div>
+<div id="help"></div>
+<div class="panels">
+  <section id="lines">
+    <div class="legend"><span>查询 · Q</span><span>键 · K</span></div>
+    <div class="web"><div id="query"></div><svg aria-hidden="true" id="arcs" preserveAspectRatio="none"></svg><div id="key"></div></div>
+  </section>
+  <section id="inspect">
+    <div id="readout"><span id="from"></span> → <span id="to"></span><output id="prob"></output></div>
+    <div id="detail"></div>
+  </section>
+</div>
+<footer></footer>
+</main>
+</body>
+</html>

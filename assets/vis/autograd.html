@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>动态计算图与反向传播</title>
+<link rel="stylesheet" href="base.css">
+<style>
+main{max-width:1080px}
+.controls,.top label{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+output{min-width:3em;font:bold 16px var(--mono);color:var(--teal)}
+input{width:clamp(95px,15vw,170px)}
+section{padding:20px 3%}
+h3{font-size:17px}
+.chain{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:15px 0 22px}
+article{flex:1;text-align:center;border:1px solid #9bbeb3;border-radius:6px;background:#f0f6ef;padding:13px 0;color:var(--teal)}
+code{display:block;font-size:15px;margin:7px 0}
+strong{font:600 23px var(--serif)}
+i{font:24px var(--serif);color:var(--teal)}
+.back{color:var(--russet)}
+.back article{background:#fff5ec;border-color:#debaa2}
+.back article,.back i{color:inherit}
+.back .chain{margin-bottom:0}
+.foot{font-size:14px;justify-content:flex-start}
+@media(max-width:690px){
+section{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.chain{flex-direction:column;margin-bottom:0;gap:0}
+article{width:100%;padding:8px 0}
+code{font-size:12px}
+i{transform:rotate(90deg);line-height:28px}
+h3{font-size:15px;text-align:center}
+strong{font-size:19px}
+}
+</style>
+<main>
+<div class="top">
+<label>权重 w <input id="w" type="range" min="0" max="3" value="2" step=".25"><output for="w"></output></label>
+<div class="controls"><label>损失函数<select id="loss"><option value="square">平方误差</option><option value="abs">绝对误差</option></select></label><button id="reset">复位</button></div>
+</div>
+<section>
+<div>
+<h3>前向计算</h3>
+<div class="chain">
+<article>权重<code>w</code><strong></strong></article><i>→</i>
+<article>预测<code>p = 2 * w</code><strong></strong></article><i>→</i>
+<article>误差<code>e = p - 3</code><strong></strong></article><i>→</i>
+<article>损失<code id="op"></code><strong></strong></article>
+</div>
+</div>
+<div class="back">
+<h3 class="back">反向传播</h3>
+<div class="chain">
+<article>权重的梯度<code>∂L/∂w</code><strong></strong></article><i>←</i>
+<article>预测的梯度<code>∂L/∂p</code><strong></strong></article><i>←</i>
+<article>误差的梯度<code>∂L/∂e</code><strong></strong></article><i>←</i>
+<article>反向起点<code>∂L/∂L</code><strong></strong></article>
+</div>
+</div>
+</section>
+<div class="foot" aria-live="polite"></div>
+</main>
+<script src="common.js"></script>
+<script>
+function draw(){
+ const w=Number($('#w').value),p=2*w,e=p-3,square=$('#loss').value==='square';
+ const loss=square?e*e:Math.abs(e),d=square?2*e:Math.sign(e);
+ $('output').textContent=w;
+ $('#op').textContent=square?'L = e ** 2':'L = abs(e)';
+
+ const values=[w,p,e,loss,2*d,d,d,1];
+ if(parent!==window)parent.postMessage({type:'autograd-demo',square,values},location.origin);
+ document.querySelectorAll('strong').forEach((a,i)=>a.textContent=values[i]);
+ $('.foot').textContent='w.grad = '+(2*d)+'。'+(d===0?'预测恰好等于目标值 3。'+(square?'':'绝对值在零点不可导，PyTorch 在这里取梯度 0。'):'沿负梯度方向把 w 调'+(d>0?'小':'大')+'一点，损失就会下降。');
+}
+$('#w').oninput=$('#loss').onchange=draw;
+$('#reset').onclick=()=>{$('#w').value=2;$('#loss').value='square';draw()};
+draw();
+</script>
+</html>

@@ -1,0 +1,1704 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>用 Transformer 做喷注标记 · 2026 Winter School</title><link rel="icon" href="assets/seal.svg"><link rel="stylesheet" href="assets/math/katex.min.css"><link rel="stylesheet" href="assets/book.css"><script defer src="assets/book.js"></script></head>
+<body class="chapter"><header><nav><a class="brand" href="index.html"><img alt="首页" src="assets/seal.svg"></a><div class="navch"><a  href="chapter1.html"><i>01</i></a><a  href="chapter2.html"><i>02</i></a><a aria-current="page" href="chapter3.html"><i>03</i></a></div><a class="colab" href="https://colab.research.google.com/github/colizz/ml-tutorial/blob/v2026-12-hainnu/chap3_transformer_training.ipynb" target="_blank" rel="noopener">Colab ↗</a></nav><div id="progress"></div></header><div class="reader"><details class="toc"><summary>本章目录</summary><div><a class="l2" href="#part-1">3.1 如何用 Transformer 表示一个喷注？</a><a class="l2" href="#part-2">3.2 准备 Transformer 的输入数据</a><a class="l3" href="#part-3">构造每条径迹的输入变量</a><a class="l3" href="#part-4">数据预处理与数据集划分</a><a class="l3" href="#part-5">将不同长度的喷注组成一个批次</a><a class="l2" href="#part-6">3.3 搭建用于喷注标记的 Transformer</a><a class="l3" href="#part-7">怎样让注意力跳过空座位？</a><a class="l3" href="#part-8">怎样把多条径迹合成一个喷注向量？</a><a class="l2" href="#part-9">3.4 训练并评估 Transformer 模型</a><a class="l3" href="#part-10">用 PyTorch Lightning 训练模型</a><a class="l3" href="#part-11">检查径迹顺序和填充是否会影响分数</a><a class="l3" href="#part-12">在测试集上比较 DNN 和 Transformer</a><a class="l2" href="#part-13">3.5 用 TensorBoard 比较两个模型</a><a class="l2" href="#part-14">3.6 使用 PyTorch 内置的多头注意力模块</a></div></details><button id="all" aria-pressed="true">收起全部代码块解读</button></div>
+ <main><section class="title"><span class="chapter-num">03</span><div><div class="kicker">Chapter 03</div><h1>用 Transformer 做喷注标记</h1></div></section>
+ <section class="prose"><h2 id="part-1">3.1 如何用 Transformer 表示一个喷注？</h2>
+<p>还记得第 1.2 节里那个 b 喷注吗？它一共有 11 条重建径迹。我们先用第一章和第二章学到的两种方法，看看可以怎样表示这个喷注。</p>
+<p>左图是第一章 DNN 的输入。找一找带符号的 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>d</mi><mn>0</mn></msub></mrow><annotation encoding="application/x-tex">d_0</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.8444em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal">d</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight">0</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span> 显著度和 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>z</mi><mn>0</mn></msub><mi>sin</mi><mo>⁡</mo><mi>θ</mi></mrow><annotation encoding="application/x-tex">z_0\sin\theta</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.8444em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.044em;">z</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.044em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight">0</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mop">sin</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal" style="margin-right:0.0278em;">θ</span></span></span></span> 显著度的最大值，分别约为 24.42 和 3.23。<strong>这两个最大值来自同一条径迹吗？</strong></p>
+<p>只看左边这 21 个数，我们回答不了这个问题。现在把每条径迹都当作一个 token，保留它自己的那一行测量值，再到右图里找找看。</p>
+</section><section class="prose"><p><a href="assets/vis/jets.html" target="_blank" rel="noopener">旋转同一喷注的两种表示，逐条查看径迹 ↗</a></p>
+<blockquote>
+<p>拖动图中的喷注可以换个角度观察。试着在右图依次选中「01」和「03」，比较这两条径迹的两项显著度。图中的径迹形状是教学示意，表中的数值来自 JetSet 样本。</p>
+</blockquote>
+</section><div class="interact"><iframe title="jets 交互实验" src="assets/vis/jets.html" height="885"></iframe><a href="assets/vis/jets.html" target="_blank">单独打开 ↗</a></div><section class="prose"><p>第 1 条径迹的 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>d</mi><mn>0</mn></msub></mrow><annotation encoding="application/x-tex">d_0</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.8444em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal">d</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight">0</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span> 显著度最大，第 3 条径迹的 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>z</mi><mn>0</mn></msub><mi>sin</mi><mo>⁡</mo><mi>θ</mi></mrow><annotation encoding="application/x-tex">z_0\sin\theta</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.8444em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.044em;">z</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.044em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight">0</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mop">sin</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal" style="margin-right:0.0278em;">θ</span></span></span></span> 显著度最大。把每条径迹单独保留下来，我们既可以知道哪些测量值属于同一条径迹，也可以让模型比较不同径迹的方向和位移。</p>
+<p>接下来，我们就用这种表示训练一个 Transformer。和第一章一样，任务仍然是判断一个喷注属于 b、c 和 light 三类中的哪一类。</p>
+<h2 id="part-2">3.2 准备 Transformer 的输入数据</h2>
+<h3 id="part-3">构造每条径迹的输入变量</h3>
+<p>我们参考 <a href="https://www.nature.com/articles/s41467-025-65059-6" target="_blank" rel="noopener">ATLAS 的 GN2 论文</a> 和 <a href="https://gitlab.cern.ch/atlas/open-data/transforming-jet-flavor/-/blob/main/pretrained_model/GN2_open_data_20250429-T173113/config.yaml" target="_blank" rel="noopener">JetSet 随附的训练配置</a>，用 19 个变量描述一条径迹，再把它所属喷注的横动量和赝快度也放到这一行里。这样，每条径迹就有了 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>19</mn><mo>+</mo><mn>2</mn><mo>=</mo><mn>21</mn></mrow><annotation encoding="application/x-tex">19+2=21</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">19</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:0.6444em;"></span><span class="mord">2</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:0.6444em;"></span><span class="mord">21</span></span></span></span> 个输入变量。</p>
+<p>这个 21 恰好和第一章相同，含义却很不一样。我们把两种输入放在一起比较一下。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>输入</th>
+<th>第一章的 DNN</th>
+<th>这一章的 Transformer</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>一行数据描述什么？</td>
+<td>一个喷注</td>
+<td>喷注里的一条径迹及其所属喷注</td>
+</tr>
+<tr>
+<td>开篇的喷注</td>
+<td>21 个数</td>
+<td>11 行，每行 21 个数</td>
+</tr>
+<tr>
+<td>一批 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi></mrow><annotation encoding="application/x-tex">B</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.6833em;"></span><span class="mord mathnormal" style="margin-right:0.0502em;">B</span></span></span></span> 个喷注</td>
+<td><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>×</mo><mn>21</mn></mrow><annotation encoding="application/x-tex">B\times21</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.7667em;vertical-align:-0.0833em;"></span><span class="mord mathnormal" style="margin-right:0.0502em;">B</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:0.6444em;"></span><span class="mord">21</span></span></span></span></td>
+<td><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>×</mo><mi>T</mi><mo>×</mo><mn>21</mn></mrow><annotation encoding="application/x-tex">B\times T\times21</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.7667em;vertical-align:-0.0833em;"></span><span class="mord mathnormal" style="margin-right:0.0502em;">B</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:0.7667em;vertical-align:-0.0833em;"></span><span class="mord mathnormal" style="margin-right:0.1389em;">T</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:0.6444em;"></span><span class="mord">21</span></span></span></span></td>
+</tr>
+</tbody></table></div>
+<p>这里的 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>T</mi></mrow><annotation encoding="application/x-tex">T</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.6833em;"></span><span class="mord mathnormal" style="margin-right:0.1389em;">T</span></span></span></span> 是这一批喷注中最多的有效径迹数。不同喷注的径迹数通常不一样，稍后我们会看到怎样把它们放进同一个张量。</p>
+<p>在 Colab 中选好 GPU，先运行下面两个代码块，安装并导入这次实验需要的 Python 包。</p>
+</section><section class="listing"><div class="tools"><span>Python</span><button class="copy">复制</button><button class="toggle" aria-expanded="true" aria-controls="notes-1">收起解读 −</button></div><div class="split" style="--groups:1"><div class="gutter" aria-hidden="true"><span class="nums" data-line="1">1</span></div><pre tabindex="0"><code><span class="chunk" data-line="1">%pip install -q <span class="hljs-string">&quot;pytorch-lightning&gt;=2.5,&lt;2.6&quot;</span> <span class="hljs-string">&quot;h5py&gt;=3.10&quot;</span> tensorboard</span></code></pre><aside id="notes-1" aria-label="代码解读"><div class="annotation" tabindex="0" role="note" aria-label="第 1 行解读" data-line="1"><p><span class="line-ref" aria-hidden="true">1</span>在当前 Colab 内核安装 Lightning、HDF5 读取工具和 TensorBoard。PyTorch 已由运行环境提供。</p>
+</div></aside></div></section><section class="listing"><div class="tools"><span>Python</span><button class="copy">复制</button><button class="toggle" aria-expanded="true" aria-controls="notes-2">收起解读 −</button></div><div class="split" style="--groups:6"><div class="gutter" aria-hidden="true"><span class="nums" data-line="1">1
+2
+3</span><span class="nums" data-line="4">4
+5
+6
+7</span><span class="nums" data-line="8">8
+9
+10
+11</span><span class="nums" data-line="12">12
+13
+14
+15</span><span class="nums" data-line="16">16
+17
+18</span><span class="nums" data-line="19">19
+20
+21
+22</span></div><pre tabindex="0"><code><span class="chunk" data-line="1"><span class="hljs-keyword">import</span> math, time, copy
+<span class="hljs-keyword">from</span> pathlib <span class="hljs-keyword">import</span> Path
+<span class="hljs-keyword">from</span> types <span class="hljs-keyword">import</span> SimpleNamespace</span>
+<span class="chunk" data-line="4"><span class="hljs-keyword">import</span> numpy <span class="hljs-keyword">as</span> np
+<span class="hljs-keyword">import</span> pandas <span class="hljs-keyword">as</span> pd
+<span class="hljs-keyword">import</span> h5py
+<span class="hljs-keyword">import</span> matplotlib.pyplot <span class="hljs-keyword">as</span> plt</span>
+<span class="chunk" data-line="8"><span class="hljs-keyword">from</span> sklearn.model_selection <span class="hljs-keyword">import</span> GroupShuffleSplit
+<span class="hljs-keyword">from</span> sklearn.preprocessing <span class="hljs-keyword">import</span> StandardScaler
+<span class="hljs-keyword">from</span> sklearn.impute <span class="hljs-keyword">import</span> SimpleImputer
+<span class="hljs-keyword">from</span> sklearn.metrics <span class="hljs-keyword">import</span> confusion_matrix, roc_auc_score, roc_curve</span>
+<span class="chunk" data-line="12"><span class="hljs-keyword">import</span> torch
+<span class="hljs-keyword">from</span> torch <span class="hljs-keyword">import</span> nn
+<span class="hljs-keyword">from</span> torch.nn <span class="hljs-keyword">import</span> functional <span class="hljs-keyword">as</span> F
+<span class="hljs-keyword">from</span> torch.utils.data <span class="hljs-keyword">import</span> DataLoader, IterableDataset, get_worker_info</span>
+<span class="chunk" data-line="16"><span class="hljs-keyword">import</span> pytorch_lightning <span class="hljs-keyword">as</span> pl
+<span class="hljs-keyword">from</span> pytorch_lightning.loggers <span class="hljs-keyword">import</span> TensorBoardLogger
+</span>
+<span class="chunk" data-line="19">SEED = <span class="hljs-number">42</span>
+classes = [<span class="hljs-string">&#x27;b&#x27;</span>, <span class="hljs-string">&#x27;c&#x27;</span>, <span class="hljs-string">&#x27;light&#x27;</span>]
+colors = [<span class="hljs-string">&#x27;#326ba5&#x27;</span>, <span class="hljs-string">&#x27;#c4622d&#x27;</span>, <span class="hljs-string">&#x27;#208465&#x27;</span>]
+torch.<span class="hljs-title function_ invoke__">set_float32_matmul_precision</span>(<span class="hljs-string">&#x27;high&#x27;</span>)</span></code></pre><aside id="notes-2" aria-label="代码解读"><div class="annotation" tabindex="0" role="note" aria-label="第 1–3 行解读" data-line="1"><p><span class="line-ref" aria-hidden="true">1–3</span>用 <code>Path</code> 拼文件名，<code>time</code> 记录耗时，<code>copy</code> 保留最佳模型，<code>SimpleNamespace</code> 存放配置。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 4–7 行解读" data-line="4"><p><span class="line-ref" aria-hidden="true">4–7</span>NumPy 处理数组，pandas 把特征排成表格，h5py 负责按块读盘，Matplotlib 负责画图。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 8–11 行解读" data-line="8"><p><span class="line-ref" aria-hidden="true">8–11</span>用 scikit-learn 按事件拆分数据、估计各列的尺度，再计算混淆矩阵和 ROC 曲线。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 12–15 行解读" data-line="12"><p><span class="line-ref" aria-hidden="true">12–15</span>PyTorch 的 <code>nn</code> 负责搭建带参数的层，<code>F</code> 提供交叉熵等函数，数据工具负责按批送入样本。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 16–18 行解读" data-line="16"><p><span class="line-ref" aria-hidden="true">16–18</span>Lightning 管理训练循环。把每轮的指标交给 <code>TensorBoardLogger</code>，稍后就能叠画曲线。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 19–22 行解读" data-line="19"><p><span class="line-ref" aria-hidden="true">19–22</span>固定随机种子、类别顺序和配色。<code>high</code> 允许支持的硬件使用更快的单精度矩阵乘法。</p>
+</div></aside></div></section><section class="prose"><p>我们继续使用第一章的 <a href="https://opendata.cern.ch/record/93940" target="_blank" rel="noopener">ATLAS JetSet 数据集</a>。下面的代码从 <a href="https://coli.web.cern.ch/coli/share/ml-data/JetSet/mc-flavtag-ttbar-small.h5" target="_blank" rel="noopener">CERN</a> 下载 <code>mc-flavtag-ttbar-small.h5</code>，文件约 3.06 GB，包含 <strong>5,619,475 个喷注</strong>。</p>
+<p>打开文件后，先比较 <code>jets</code> 和 <code>tracks</code> 两张表的形状。它们的第一维都对应喷注。径迹表多出来的那一维长度为 40，表示每个喷注预留了 40 个径迹位置。开篇的例子只用到了其中的 11 个。</p>
+</section><section class="listing"><div class="tools"><span>Python</span><button class="copy">复制</button><button class="toggle" aria-expanded="true" aria-controls="notes-3">收起解读 −</button></div><div class="split" style="--groups:3"><div class="gutter" aria-hidden="true"><span class="nums" data-line="1">1
+2
+3
+4
+5</span><span class="nums" data-line="6">6
+7
+8
+9</span><span class="nums" data-line="10">10
+11</span></div><pre tabindex="0"><code><span class="chunk" data-line="1"><span class="hljs-keyword">from</span> urllib.request <span class="hljs-keyword">import</span> urlretrieve
+
+base = <span class="hljs-string">&#x27;https://raw.githubusercontent.com/colizz/ml-tutorial/v2026-12-hainnu/&#x27;</span>
+source = Path(<span class="hljs-string">&#x27;mc-flavtag-ttbar-small.h5&#x27;</span>)
+url = <span class="hljs-string">&#x27;https://coli.web.cern.ch/coli/share/ml-data/JetSet/&#x27;</span> + source.<span class="hljs-property">name</span></span>
+<span class="chunk" data-line="6"><span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> source.<span class="hljs-title function_ invoke__">exists</span>():
+    partial = source.<span class="hljs-title function_ invoke__">with_suffix</span>(<span class="hljs-string">&#x27;.part&#x27;</span>)
+    urlretrieve(url, partial)
+    partial.<span class="hljs-title function_ invoke__">replace</span>(source)</span>
+<span class="chunk" data-line="10"><span class="hljs-keyword">with</span> h5py.<span class="hljs-title function_ invoke__">File</span>(source, <span class="hljs-string">&#x27;r&#x27;</span>) <span class="hljs-keyword">as</span> f:
+    <span class="hljs-built_in">print</span>(<span class="hljs-string">&#x27;jets&#x27;</span>, f[<span class="hljs-string">&#x27;jets&#x27;</span>].<span class="hljs-property">shape</span>, <span class="hljs-string">&#x27;tracks&#x27;</span>, f[<span class="hljs-string">&#x27;tracks&#x27;</span>].<span class="hljs-property">shape</span>)</span></code></pre><aside id="notes-3" aria-label="代码解读"><div class="annotation" tabindex="0" role="note" aria-label="第 1–5 行解读" data-line="1"><p><span class="line-ref" aria-hidden="true">1–5</span>从 CERN 下载完整文件。<code>source.name</code> 取文件名，拼到下载目录后便得到数据地址。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 6–9 行解读" data-line="6"><p><span class="line-ref" aria-hidden="true">6–9</span>已有文件就直接复用。首次下载先写入临时文件，传输完成后才换成正式文件名。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 10–11 行解读" data-line="10"><p><span class="line-ref" aria-hidden="true">10–11</span>以只读模式打开 H5。读取 <code>shape</code> 只查看表的尺寸，不会把全部径迹读入内存。</p>
+</div></aside></div></section><div class="output"><pre class="stdout">jets (5619475,) tracks (5619475, 40)</pre></div><section class="prose"><p>回到开篇的右图，换一条径迹，观察表格最后两项。你会发现，喷注的横动量和赝快度始终不变。这就是下面 <code>JET</code> 里的两个变量。本章直接使用以 MeV 为单位的横动量和带符号的赝快度，第一章的 DNN 用的是 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ln</mi><mo>⁡</mo><mo stretchy="false">(</mo><msub><mi>p</mi><mi mathvariant="normal">T</mi></msub><mi mathvariant="normal">/</mi><mrow><mi mathvariant="normal">G</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">V</mi></mrow><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">\ln(p_\mathrm{T}/\mathrm{GeV})</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mop">ln</span><span class="mopen">(</span><span class="mord"><span class="mord mathnormal">p</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3283em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathrm mtight">T</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mord">/</span><span class="mord"><span class="mord mathrm" style="margin-right:0.0139em;">GeV</span></span><span class="mclose">)</span></span></span></span> 和 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">∣</mi><mi>η</mi><mi mathvariant="normal">∣</mi></mrow><annotation encoding="application/x-tex">|\eta|</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">∣</span><span class="mord mathnormal" style="margin-right:0.0359em;">η</span><span class="mord">∣</span></span></span></span>。</p>
+<p><code>TRACK</code> 里的 19 个量则随径迹而变。可以分成几组来看，前 5 个描述径迹的几何和动量信息，接着是两项带符号的显著度、三项测量不确定度，最后 9 个量与硅探测器中的命中情况有关。</p>
+</section><section class="listing"><div class="tools"><span>Python</span><button class="copy">复制</button><button class="toggle" aria-expanded="true" aria-controls="notes-4">收起解读 −</button></div><div class="split" style="--groups:3"><div class="gutter" aria-hidden="true"><span class="nums" data-line="1">1
+2
+3
+4
+5</span><span class="nums" data-line="6">6
+7
+8
+9
+10
+11</span><span class="nums" data-line="12">12
+13
+14
+15
+16
+17</span></div><pre tabindex="0"><code><span class="chunk" data-line="1">JET = [<span class="hljs-string">&#x27;pt_btagJes&#x27;</span>, <span class="hljs-string">&#x27;eta_btagJes&#x27;</span>]
+TRACK = [
+    <span class="hljs-string">&#x27;d0&#x27;</span>, <span class="hljs-string">&#x27;z0SinTheta&#x27;</span>, <span class="hljs-string">&#x27;dphi&#x27;</span>, <span class="hljs-string">&#x27;deta&#x27;</span>, <span class="hljs-string">&#x27;qOverP&#x27;</span>,
+    <span class="hljs-string">&#x27;lifetimeSignedD0Significance&#x27;</span>, <span class="hljs-string">&#x27;lifetimeSignedZ0SinThetaSignificance&#x27;</span>,
+    <span class="hljs-string">&#x27;phiUncertainty&#x27;</span>, <span class="hljs-string">&#x27;thetaUncertainty&#x27;</span>, <span class="hljs-string">&#x27;qOverPUncertainty&#x27;</span>,</span>
+<span class="chunk" data-line="6">    <span class="hljs-string">&#x27;numberOfPixelHits&#x27;</span>, <span class="hljs-string">&#x27;numberOfSCTHits&#x27;</span>, <span class="hljs-string">&#x27;numberOfInnermostPixelLayerHits&#x27;</span>,
+    <span class="hljs-string">&#x27;numberOfNextToInnermostPixelLayerHits&#x27;</span>, <span class="hljs-string">&#x27;numberOfInnermostPixelLayerSharedHits&#x27;</span>,
+    <span class="hljs-string">&#x27;numberOfInnermostPixelLayerSplitHits&#x27;</span>, <span class="hljs-string">&#x27;numberOfPixelSharedHits&#x27;</span>,
+    <span class="hljs-string">&#x27;numberOfPixelSplitHits&#x27;</span>, <span class="hljs-string">&#x27;numberOfSCTSharedHits&#x27;</span>,
+]
+</span>
+<span class="chunk" data-line="12"><span class="hljs-keyword">def</span> <span class="hljs-title function_">track_features</span>(<span class="hljs-params">jets, tracks, counts</span>):
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">columns</span>(<span class="hljs-params">records, names</span>):
+        <span class="hljs-keyword">return</span> np.<span class="hljs-title function_ invoke__">stack</span>([records[k].<span class="hljs-title function_ invoke__">astype</span>(<span class="hljs-string">&#x27;float32&#x27;</span>) <span class="hljs-keyword">for</span> k <span class="hljs-keyword">in</span> names], axis=-<span class="hljs-number">1</span>)
+    <span class="hljs-keyword">return</span> {<span class="hljs-string">&#x27;jet&#x27;</span>: columns(jets, JET), <span class="hljs-string">&#x27;track&#x27;</span>: columns(tracks, TRACK)}
+
+encoders = {<span class="hljs-string">&#x27;track&#x27;</span>: track_features}</span></code></pre><aside id="notes-4" aria-label="代码解读"><div class="annotation" tabindex="0" role="note" aria-label="第 1–5 行解读" data-line="1"><p><span class="line-ref" aria-hidden="true">1–5</span>前两个量描述整个喷注。径迹特征从冲击参数、相对方向和电荷动量比开始，接着是显著度和测量误差。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 6–11 行解读" data-line="6"><p><span class="line-ref" aria-hidden="true">6–11</span>其余九列描述硅探测器中的命中情况。列表顺序决定了每个径迹向量各分量的位置。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 12–17 行解读" data-line="12"><p><span class="line-ref" aria-hidden="true">12–17</span>按列名取出字段并转成单精度数。<code>axis=-1</code> 把特征叠在最后一维，喷注和径迹分别存放。</p>
+</div></aside></div></section><section class="prose"><p>如果把整张径迹表一次读入内存，大约需要 17 GB，其中还有不少预留的空位。我们每次只读 16,384 个喷注，把筛选出的数据逐块写入本地文件 <code>selected.h5</code>。</p>
+</section><section class="listing"><div class="tools"><span>Python</span><button class="copy">复制</button><button class="toggle" aria-expanded="true" aria-controls="notes-5">收起解读 −</button></div><div class="split" style="--groups:4"><div class="gutter" aria-hidden="true"><span class="nums" data-line="1">1
+2
+3</span><span class="nums" data-line="4">4
+5
+6
+7</span><span class="nums" data-line="8">8
+9
+10
+11
+12</span><span class="nums" data-line="13">13
+14
+15
+16</span></div><pre tabindex="0"><code><span class="chunk" data-line="1">BLOCK = <span class="hljs-number">16384</span>
+raw_cache = Path(<span class="hljs-string">&#x27;selected.h5&#x27;</span>)
+</span>
+<span class="chunk" data-line="4"><span class="hljs-keyword">def</span> <span class="hljs-title function_">blocks</span>(<span class="hljs-params">n</span>):
+    <span class="hljs-keyword">for</span> start <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">0</span>, n, BLOCK):
+        <span class="hljs-keyword">yield</span> <span class="hljs-built_in">slice</span>(start, <span class="hljs-built_in">min</span>(start + BLOCK, n))
+</span>
+<span class="chunk" data-line="8"><span class="hljs-keyword">def</span> <span class="hljs-title function_">append</span>(<span class="hljs-params">group, key, values</span>):
+    <span class="hljs-keyword">if</span> key <span class="hljs-keyword">not</span> <span class="hljs-keyword">in</span> group:
+        shape = (<span class="hljs-number">0</span>,) + values.<span class="hljs-property">shap</span>e[<span class="hljs-number">1</span>:]
+        group.<span class="hljs-title function_ invoke__">create_dataset</span>(key, shape, dtype=values.<span class="hljs-property">dtype</span>,
+                             maxshape=(<span class="hljs-literal">None</span>,) + shape[<span class="hljs-number">1</span>:], chunks=(BLOCK,) + shape[<span class="hljs-number">1</span>:])</span>
+<span class="chunk" data-line="13">    ds = group[key]
+    start = <span class="hljs-built_in">len</span>(ds)
+    ds.<span class="hljs-title function_ invoke__">resize</span>(start + <span class="hljs-built_in">len</span>(values), axis=<span class="hljs-number">0</span>)
+    ds[start:] = values</span></code></pre><aside id="notes-5" aria-label="代码解读"><div class="annotation" tabindex="0" role="note" aria-label="第 1–3 行解读" data-line="1"><p><span class="line-ref" aria-hidden="true">1–3</span>一次读取 16,384 个喷注，恰好对应原文件的八个物理块。筛选结果暂存到本地 H5 文件。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 4–7 行解读" data-line="4"><p><span class="line-ref" aria-hidden="true">4–7</span><code>yield</code> 每次给出一个连续区间。最后一块可能较短，用记录总数限制右端点。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 8–12 行解读" data-line="8"><p><span class="line-ref" aria-hidden="true">8–12</span>首次写入时创建零行的数据表。后续各块列数和类型相同，只有第一维需要允许增长。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 13–16 行解读" data-line="13"><p><span class="line-ref" aria-hidden="true">13–16</span>先记住旧表尾，再扩大第一维，只把当前块写进新增区域。此前已写入的样本仍留在磁盘上。</p>
+</div></aside></div></section><section class="prose"><p>筛选条件和第一章相同。我们保留至少有一条有效径迹、味道标签为 5、4 或 0 的喷注，依次对应 b、c 和 light。</p>
+<p>保存径迹时，先把空位去掉，再把各个喷注的有效径迹首尾相接。这样会不会弄混哪些径迹属于哪个喷注呢？</p>
+<blockquote>
+<p>例如，三个喷注分别有 2、4、3 条径迹。从 0 开始编号，它们的第一条径迹就分别在第 0、2、6 行。只要记下每个喷注的径迹数，做一次累加，就能找回它对应的全部行。</p>
+</blockquote>
+</section><section class="listing"><div class="tools"><span>Python</span><button class="copy">复制</button><button class="toggle" aria-expanded="true" aria-controls="notes-6">收起解读 −</button></div><div class="split" style="--groups:6"><div class="gutter" aria-hidden="true"><span class="nums" data-line="1">1
+2
+3
+4
+5</span><span class="nums" data-line="6">6
+7
+8</span><span class="nums" data-line="9">9
+10
+11
+12
+13</span><span class="nums" data-line="14">14
+15
+16
+17</span><span class="nums" data-line="18">18
+19
+20
+21</span><span class="nums" data-line="22">22
+23
+24
+25</span></div><pre tabindex="0"><code><span class="chunk" data-line="1"><span class="hljs-keyword">def</span> <span class="hljs-title function_">select_rows</span>(<span class="hljs-params">source, dest</span>):
+    partial = dest.<span class="hljs-title function_ invoke__">with_suffix</span>(<span class="hljs-string">&#x27;.part&#x27;</span>)
+    <span class="hljs-keyword">with</span> h5py.<span class="hljs-title function_ invoke__">File</span>(source, <span class="hljs-string">&#x27;r&#x27;</span>) <span class="hljs-keyword">as</span> f, h5py.<span class="hljs-title function_ invoke__">File</span>(partial, <span class="hljs-string">&#x27;w&#x27;</span>) <span class="hljs-keyword">as</span> out:
+        <span class="hljs-keyword">for</span> s <span class="hljs-keyword">in</span> blocks(<span class="hljs-built_in">len</span>(f[<span class="hljs-string">&#x27;jets&#x27;</span>])):
+            jets, tracks = f[<span class="hljs-string">&#x27;jets&#x27;</span>][s], f[<span class="hljs-string">&#x27;tracks&#x27;</span>][s]</span>
+<span class="chunk" data-line="6">            truth = jets[<span class="hljs-string">&#x27;HadronConeExclTruthLabelID&#x27;</span>]
+            valid = tracks[<span class="hljs-string">&#x27;valid&#x27;</span>].<span class="hljs-title function_ invoke__">astype</span>(<span class="hljs-built_in">bool</span>)
+            keep = np.<span class="hljs-title function_ invoke__">isin</span>(truth, [<span class="hljs-number">5</span>, <span class="hljs-number">4</span>, <span class="hljs-number">0</span>]) &amp; valid.<span class="hljs-title function_ invoke__">any</span>(axis=<span class="hljs-number">1</span>)</span>
+<span class="chunk" data-line="9">            labels = np.<span class="hljs-title function_ invoke__">select</span>([truth == <span class="hljs-number">5</span>, truth == <span class="hljs-number">4</span>], [<span class="hljs-number">0</span>, <span class="hljs-number">1</span>], default=<span class="hljs-number">2</span>)
+            counts = valid.<span class="hljs-title function_ invoke__">sum</span>(axis=<span class="hljs-number">1</span>, dtype=np.<span class="hljs-property">int16</span>)[keep]
+            <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> <span class="hljs-built_in">len</span>(counts):
+                <span class="hljs-keyword">continue</span>
+</span>
+<span class="chunk" data-line="14">            append(out, <span class="hljs-string">&#x27;row&#x27;</span>, np.<span class="hljs-title function_ invoke__">flatnonzero</span>(keep) + s.<span class="hljs-property">start</span>)
+            append(out, <span class="hljs-string">&#x27;event&#x27;</span>, jets[<span class="hljs-string">&#x27;eventNumber&#x27;</span>][keep])
+            append(out, <span class="hljs-string">&#x27;label&#x27;</span>, labels[keep].<span class="hljs-title function_ invoke__">astype</span>(<span class="hljs-string">&#x27;int64&#x27;</span>))
+            append(out, <span class="hljs-string">&#x27;count&#x27;</span>, counts)</span>
+<span class="chunk" data-line="18">            packed = tracks[valid &amp; keep[:, <span class="hljs-literal">None</span>]]
+            <span class="hljs-keyword">for</span> encode <span class="hljs-keyword">in</span> encoders.<span class="hljs-title function_ invoke__">values</span>():
+                <span class="hljs-keyword">for</span> key, values <span class="hljs-keyword">in</span> encode(jets[keep], packed, counts).<span class="hljs-title function_ invoke__">items</span>():
+                    append(out, key, values)</span>
+<span class="chunk" data-line="22">        <span class="hljs-built_in">print</span>(<span class="hljs-string">&#x27;原始 / 排除 / 保留&#x27;</span>, <span class="hljs-built_in">len</span>(f[<span class="hljs-string">&#x27;jets&#x27;</span>]), <span class="hljs-built_in">len</span>(f[<span class="hljs-string">&#x27;jets&#x27;</span>])-<span class="hljs-built_in">len</span>(out[<span class="hljs-string">&#x27;row&#x27;</span>]), <span class="hljs-built_in">len</span>(out[<span class="hljs-string">&#x27;row&#x27;</span>]))
+    partial.<span class="hljs-title function_ invoke__">replace</span>(dest)
+
+select_rows(source, raw_cache)</span></code></pre><aside id="notes-6" aria-label="代码解读"><div class="annotation" tabindex="0" role="note" aria-label="第 1–5 行解读" data-line="1"><p><span class="line-ref" aria-hidden="true">1–5</span>同时打开只读的原始文件和可写的临时文件。在同一个区间切片，喷注和径迹就能逐行对齐。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 6–8 行解读" data-line="6"><p><span class="line-ref" aria-hidden="true">6–8</span>每行有多个径迹槽位。<code>any(axis=1)</code> 检查是否至少有一条有效径迹，再与三类标签的条件取交集。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 9–13 行解读" data-line="9"><p><span class="line-ref" aria-hidden="true">9–13</span>把标签 5、4、0 编为 0、1、2，对应 b、c、light。每个保留的喷注还要记下实际径迹数。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 14–17 行解读" data-line="14"><p><span class="line-ref" aria-hidden="true">14–17</span>把块内下标加上区间起点，得到原文件行号。事件号用于分组，类别用于监督，它们都不送入网络。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 18–21 行解读" data-line="18"><p><span class="line-ref" aria-hidden="true">18–21</span><code>keep[:, None]</code> 把喷注选择条件扩展到所有槽位。按原顺序取出有效径迹，再生成这一章的特征。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 22–25 行解读" data-line="22"><p><span class="line-ref" aria-hidden="true">22–25</span>核对保留与排除的数量。只有所有块都写完并关闭文件后，才让新缓存替换旧文件。</p>
+</div></aside></div></section><div class="output"><pre class="stdout">原始 / 排除 / 保留 5619475 207532 5411943</pre></div><section class="prose"><h3 id="part-4">数据预处理与数据集划分</h3>
+<p>下面沿用第 1.4 节的划分方法。同一次碰撞可能产生好几个喷注，我们按照事例编号划分数据，让这些喷注始终留在同一个集合里。两章使用相同的筛选条件和随机种子，这样就能用同一批测试喷注比较两种模型。</p>
+<p>运行下面的代码，核对一下筛选后留下的 <strong>5,411,943 个喷注</strong>。其中 3,247,383 个用于训练，1,081,556 个用于验证，1,083,004 个用于测试。</p>
+</section><section class="listing"><div class="tools"><span>Python</span><button class="copy">复制</button><button class="toggle" aria-expanded="true" aria-controls="notes-7">收起解读 −</button></div><div class="split" style="--groups:6"><div class="gutter" aria-hidden="true"><span class="nums" data-line="1">1
+2
+3
+4</span><span class="nums" data-line="5">5
+6
+7
+8</span><span class="nums" data-line="9">9
+10
+11</span><span class="nums" data-line="12">12
+13
+14</span><span class="nums" data-line="15">15
+16</span><span class="nums" data-line="17">17
+18
+19</span></div><pre tabindex="0"><code><span class="chunk" data-line="1"><span class="hljs-keyword">def</span> <span class="hljs-title function_">split</span>(<span class="hljs-params">group, fraction, seed</span>):
+    splitter = GroupShuffleSplit(n_splits=<span class="hljs-number">1</span>, test_size=fraction, random_state=seed)
+    <span class="hljs-keyword">return</span> <span class="hljs-built_in">next</span>(splitter.<span class="hljs-title function_ invoke__">split</span>(group, groups=group))
+</span>
+<span class="chunk" data-line="5"><span class="hljs-keyword">with</span> h5py.<span class="hljs-title function_ invoke__">File</span>(raw_cache, <span class="hljs-string">&#x27;r&#x27;</span>) <span class="hljs-keyword">as</span> f:
+    raw_id, event, y, nvalid = [f[k][:] <span class="hljs-keyword">for</span> k <span class="hljs-keyword">in</span> [<span class="hljs-string">&#x27;row&#x27;</span>, <span class="hljs-string">&#x27;event&#x27;</span>, <span class="hljs-string">&#x27;label&#x27;</span>, <span class="hljs-string">&#x27;count&#x27;</span>]]
+<span class="hljs-built_in">print</span>(<span class="hljs-string">&#x27;独立事件数&#x27;</span>, np.<span class="hljs-title function_ invoke__">unique</span>(event).<span class="hljs-property">size</span>, <span class="hljs-string">&#x27;  b / c / light&#x27;</span>, np.<span class="hljs-title function_ invoke__">bincount</span>(y))
+</span>
+<span class="chunk" data-line="9">dev, test = split(event, <span class="hljs-number">.2</span>, SEED)
+a, b = split(event[dev], <span class="hljs-number">.25</span>, SEED + <span class="hljs-number">1</span>)
+train, val = dev[a], dev[b]</span>
+<span class="chunk" data-line="12"><span class="hljs-keyword">for</span> left, right <span class="hljs-keyword">in</span> [(train, val), (train, test), (val, test)]:
+    <span class="hljs-keyword">assert</span> <span class="hljs-keyword">not</span> np.<span class="hljs-title function_ invoke__">intersect1d</span>(event[left], event[right]).<span class="hljs-property">size</span>
+</span>
+<span class="chunk" data-line="15">offset = np.<span class="hljs-property">r</span>_[<span class="hljs-number">0</span>, np.<span class="hljs-title function_ invoke__">cumsum</span>(nvalid, dtype=np.<span class="hljs-property">int64</span>)]
+splits = {<span class="hljs-string">&#x27;train&#x27;</span>: train, <span class="hljs-string">&#x27;val&#x27;</span>: val, <span class="hljs-string">&#x27;test&#x27;</span>: test}</span>
+<span class="chunk" data-line="17"><span class="hljs-keyword">for</span> name, ix <span class="hljs-keyword">in</span> splits.<span class="hljs-title function_ invoke__">items</span>():
+    <span class="hljs-keyword">assert</span> np.<span class="hljs-title function_ invoke__">all</span>(np.<span class="hljs-title function_ invoke__">diff</span>(ix) &gt; <span class="hljs-number">0</span>)
+    <span class="hljs-built_in">print</span>(name, <span class="hljs-built_in">len</span>(ix), np.<span class="hljs-title function_ invoke__">bincount</span>(y[ix]))</span></code></pre><aside id="notes-7" aria-label="代码解读"><div class="annotation" tabindex="0" role="note" aria-label="第 1–4 行解读" data-line="1"><p><span class="line-ref" aria-hidden="true">1–4</span>一次碰撞可能产生多个喷注。用事件号做分组，同一事件中的喷注就不会同时进入训练集和测试集。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 5–8 行解读" data-line="5"><p><span class="line-ref" aria-hidden="true">5–8</span>这里只把行号、事件号、标签和径迹数四列读入内存。分别统计独立事件数和各类喷注数。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 9–11 行解读" data-line="9"><p><span class="line-ref" aria-hidden="true">9–11</span>先留出约 20% 的事件用于测试，再从剩余事件里取四分之一验证。第二次划分的下标要映射回原表。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 12–14 行解读" data-line="12"><p><span class="line-ref" aria-hidden="true">12–14</span>两两比较三组的事件号。如果交集非空，就有同一碰撞的信息跨集合泄漏。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 15–16 行解读" data-line="15"><p><span class="line-ref" aria-hidden="true">15–16</span>累加径迹数并在开头补零。第 i 个喷注的径迹刚好位于相邻两个偏移量之间。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 17–19 行解读" data-line="17"><p><span class="line-ref" aria-hidden="true">17–19</span>确认各组索引按原始行序排列，再逐组统计标签。后面按此顺序写缓存、读取预测和核对真值。</p>
+</div></aside></div></section><div class="output"><pre class="stdout">独立事件数 1363962   b / c / light [2114919  493659 2803365]
+train 3247383 [1269416  296338 1681629]
+val 1081556 [423001  98585 559970]
+test 1083004 [422502  98736 561766]</pre></div><section class="listing"><div class="tools"><span>Python</span><button class="copy">复制</button><button class="toggle" aria-expanded="true" aria-controls="notes-8">收起解读 −</button></div><div class="split" style="--groups:1"><div class="gutter" aria-hidden="true"><span class="nums" data-line="1">1
+2</span></div><pre tabindex="0"><code><span class="chunk" data-line="1">mode = <span class="hljs-string">&#x27;track&#x27;</span>
+<span class="hljs-built_in">print</span>(<span class="hljs-string">&#x27;有效径迹总数&#x27;</span>, offset[-<span class="hljs-number">1</span>], <span class="hljs-string">&#x27;有效喷注数&#x27;</span>, <span class="hljs-built_in">len</span>(y))</span></code></pre><aside id="notes-8" aria-label="代码解读"><div class="annotation" tabindex="0" role="note" aria-label="第 1–2 行解读" data-line="1"><p><span class="line-ref" aria-hidden="true">1–2</span>最后一个偏移量正好等于有效径迹总数。一个喷注可以对应多条径迹，两种记录的行数通常不同。</p>
+</div></aside></div></section><div class="output"><pre class="stdout">有效径迹总数 41924159 有效喷注数 5411943</pre></div><section class="prose"><p>这 500 多万个喷注里一共有 41,924,159 条有效径迹。要了解各个变量大致分布在哪个范围，先从训练集中随机抽取 100,000 个喷注就够了。我们用它们估计各列的中位数和分位数，并画出下面的分布图。后面计算标准化所需的均值和方差时，仍会用到整个训练集。</p>
+<p>下面还会打印两张表。第一张列出了各个变量的名称、数据类型和单位。第二张就是开篇那个喷注的 11 条径迹，试着在这里找出刚才的 24.42 和 3.23。</p>
+</section><section class="listing"><div class="tools"><span>Python</span><button class="copy">复制</button><button class="toggle" aria-expanded="true" aria-controls="notes-9">收起解读 −</button></div><div class="split" style="--groups:5"><div class="gutter" aria-hidden="true"><span class="nums" data-line="1">1
+2
+3
+4
+5
+6
+7</span><span class="nums" data-line="8">8
+9
+10
+11</span><span class="nums" data-line="12">12
+13
+14
+15
+16</span><span class="nums" data-line="17">17
+18
+19
+20</span><span class="nums" data-line="21">21
+22</span></div><pre tabindex="0"><code><span class="chunk" data-line="1"><span class="hljs-comment"># 用同一批训练喷注估计分位数，显存中不存放这批数据</span>
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">field_rows</span>(<span class="hljs-params">key, s, keep</span>):
+    <span class="hljs-keyword">if</span> key == <span class="hljs-string">&#x27;track&#x27;</span>:
+        rows = <span class="hljs-built_in">slice</span>(offset[s.<span class="hljs-property">start</span>], offset[s.<span class="hljs-property">stop</span>])
+        <span class="hljs-keyword">return</span> rows, np.<span class="hljs-title function_ invoke__">repeat</span>(keep, nvalid[s])
+    <span class="hljs-keyword">return</span> s, keep
+</span>
+<span class="chunk" data-line="8"><span class="hljs-keyword">def</span> <span class="hljs-title function_">training_sample</span>(<span class="hljs-params">key, take</span>):
+    parts = []
+    <span class="hljs-keyword">with</span> h5py.<span class="hljs-title function_ invoke__">File</span>(raw_cache, <span class="hljs-string">&#x27;r&#x27;</span>) <span class="hljs-keyword">as</span> f:
+        ds = f[key]</span>
+<span class="chunk" data-line="12">        <span class="hljs-keyword">for</span> s <span class="hljs-keyword">in</span> blocks(<span class="hljs-built_in">len</span>(y)):
+            rows, mask = field_rows(key, s, take[s])
+            parts.<span class="hljs-title function_ invoke__">append</span>(ds[rows][mask])
+    <span class="hljs-keyword">return</span> np.<span class="hljs-title function_ invoke__">concatenate</span>(parts)
+</span>
+<span class="chunk" data-line="17">fields = [<span class="hljs-string">&#x27;dnn&#x27;</span>] <span class="hljs-keyword">if</span> mode == <span class="hljs-string">&#x27;dnn&#x27;</span> <span class="hljs-keyword">else</span> [<span class="hljs-string">&#x27;jet&#x27;</span>, <span class="hljs-string">&#x27;track&#x27;</span>]
+rng = np.<span class="hljs-property">random</span>.<span class="hljs-title function_ invoke__">default_rng</span>(SEED)
+take = np.<span class="hljs-title function_ invoke__">zeros</span>(<span class="hljs-built_in">len</span>(y), dtype=<span class="hljs-built_in">bool</span>)
+take[rng.<span class="hljs-title function_ invoke__">choice</span>(train, <span class="hljs-built_in">min</span>(<span class="hljs-number">100000</span>, <span class="hljs-built_in">len</span>(train)), replace=<span class="hljs-literal">False</span>)] = <span class="hljs-literal">True</span></span>
+<span class="chunk" data-line="21">sample = {k: training_sample(k, take) <span class="hljs-keyword">for</span> k <span class="hljs-keyword">in</span> fields}
+<span class="hljs-built_in">print</span>(<span class="hljs-string">&#x27;估计分位数的样本&#x27;</span>, {k: v.<span class="hljs-property">shape</span> <span class="hljs-keyword">for</span> k, v <span class="hljs-keyword">in</span> sample.<span class="hljs-title function_ invoke__">items</span>()})</span></code></pre><aside id="notes-9" aria-label="代码解读"><div class="annotation" tabindex="0" role="note" aria-label="第 1–7 行解读" data-line="1"><p><span class="line-ref" aria-hidden="true">1–7</span>喷注表每行一个选择标记，径迹表则要把标记按径迹数重复。用累计偏移量找到相应的径迹区间。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 8–11 行解读" data-line="8"><p><span class="line-ref" aria-hidden="true">8–11</span>按字段打开磁盘缓存，准备分块读出抽中的训练数据。这里的抽样只用于估计分位点和展示。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 12–16 行解读" data-line="12"><p><span class="line-ref" aria-hidden="true">12–16</span>每块只留下掩码选中的行，最后拼接有上限的小样本。特征与标签仍按原始喷注的顺序排列。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 17–20 行解读" data-line="17"><p><span class="line-ref" aria-hidden="true">17–20</span>固定随机种子，只从训练集无放回抽取最多十万个喷注。验证集和测试集不参与估计。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 21–22 行解读" data-line="21"><p><span class="line-ref" aria-hidden="true">21–22</span>按当前章节的输入类型读取样本。径迹按喷注成组取出，所以抽到的径迹数会多于喷注数。</p>
+</div></aside></div></section><div class="output"><pre class="stdout">估计分位数的样本 {'jet': (100000, 2), 'track': (772972, 19)}</pre></div><section class="listing"><div class="tools"><span>Python</span><button class="copy">复制</button><button class="toggle" aria-expanded="true" aria-controls="notes-10">收起解读 −</button></div><div class="split" style="--groups:3"><div class="gutter" aria-hidden="true"><span class="nums" data-line="1">1
+2
+3
+4
+5
+6</span><span class="nums" data-line="7">7
+8
+9
+10</span><span class="nums" data-line="11">11
+12</span></div><pre tabindex="0"><code><span class="chunk" data-line="1">units = [<span class="hljs-string">&#x27;mm&#x27;</span>, <span class="hljs-string">&#x27;mm&#x27;</span>, <span class="hljs-string">&#x27;rad&#x27;</span>, <span class="hljs-string">&#x27;1&#x27;</span>, <span class="hljs-string">&#x27;1/MeV&#x27;</span>, <span class="hljs-string">&#x27;1&#x27;</span>, <span class="hljs-string">&#x27;1&#x27;</span>, <span class="hljs-string">&#x27;rad&#x27;</span>, <span class="hljs-string">&#x27;rad&#x27;</span>, <span class="hljs-string">&#x27;1/MeV&#x27;</span>] + [<span class="hljs-string">&#x27;count&#x27;</span>]*<span class="hljs-number">9</span>
+<span class="hljs-keyword">with</span> h5py.<span class="hljs-title function_ invoke__">File</span>(source, <span class="hljs-string">&#x27;r&#x27;</span>) <span class="hljs-keyword">as</span> f:
+    schema = [(k, <span class="hljs-string">&#x27;track&#x27;</span>, f[<span class="hljs-string">&#x27;tracks&#x27;</span>].<span class="hljs-property">dtyp</span>e[k].<span class="hljs-property">name</span>, u) <span class="hljs-keyword">for</span> k, u <span class="hljs-keyword">in</span> <span class="hljs-built_in">zip</span>(TRACK, units)]
+    schema += [(k, <span class="hljs-string">&#x27;jet&#x27;</span>, f[<span class="hljs-string">&#x27;jets&#x27;</span>].<span class="hljs-property">dtyp</span>e[k].<span class="hljs-property">name</span>, u) <span class="hljs-keyword">for</span> k, u <span class="hljs-keyword">in</span> <span class="hljs-built_in">zip</span>(JET, [<span class="hljs-string">&#x27;MeV&#x27;</span>, <span class="hljs-string">&#x27;1&#x27;</span>])]
+display(pd.<span class="hljs-title function_ invoke__">DataFrame</span>(schema, columns=[<span class="hljs-string">&#x27;feature&#x27;</span>, <span class="hljs-string">&#x27;level&#x27;</span>, <span class="hljs-string">&#x27;dtype&#x27;</span>, <span class="hljs-string">&#x27;unit&#x27;</span>]))
+</span>
+<span class="chunk" data-line="7">i = <span class="hljs-number">40</span>
+<span class="hljs-keyword">with</span> h5py.<span class="hljs-title function_ invoke__">File</span>(raw_cache, <span class="hljs-string">&#x27;r&#x27;</span>) <span class="hljs-keyword">as</span> f:
+    t = f[<span class="hljs-string">&#x27;track&#x27;</span>][offset[i]:offset[i+<span class="hljs-number">1</span>]]
+    j = f[<span class="hljs-string">&#x27;jet&#x27;</span>][i]</span>
+<span class="chunk" data-line="11">display(pd.<span class="hljs-title function_ invoke__">DataFrame</span>(t, columns=TRACK).<span class="hljs-title function_ invoke__">assign</span>(pt_btagJes=j[<span class="hljs-number">0</span>], eta_btagJes=j[<span class="hljs-number">1</span>]))
+<span class="hljs-built_in">print</span>(<span class="hljs-string">&#x27;event&#x27;</span>, event[i], <span class="hljs-string">&#x27;有效径迹数&#x27;</span>, nvalid[i], <span class="hljs-string">&#x27;类别&#x27;</span>, classes[y[i]])</span></code></pre><aside id="notes-10" aria-label="代码解读"><div class="annotation" tabindex="0" role="note" aria-label="第 1–6 行解读" data-line="1"><p><span class="line-ref" aria-hidden="true">1–6</span>直接查看 H5 的原始字段类型。单位为 1 表示无量纲，计数和方向相关量分开标注。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 7–10 行解读" data-line="7"><p><span class="line-ref" aria-hidden="true">7–10</span>选取与三维图相同的喷注。两个相邻的偏移量之间是它的全部有效径迹，喷注自身只占一行。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 11–12 行解读" data-line="11"><p><span class="line-ref" aria-hidden="true">11–12</span>将两个喷注量重复写到每条径迹旁边，展示标准化前的输入，并核对事件号、有效径迹数和类别。</p>
+</div></aside></div></section><div class="output"><div class="scroll output-table"><div>
+
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>feature</th>
+      <th>level</th>
+      <th>dtype</th>
+      <th>unit</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>d0</td>
+      <td>track</td>
+      <td>float16</td>
+      <td>mm</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>z0SinTheta</td>
+      <td>track</td>
+      <td>float16</td>
+      <td>mm</td>
+    </tr>
+    <tr>
+      <th>2</th>
+      <td>dphi</td>
+      <td>track</td>
+      <td>float16</td>
+      <td>rad</td>
+    </tr>
+    <tr>
+      <th>3</th>
+      <td>deta</td>
+      <td>track</td>
+      <td>float32</td>
+      <td>1</td>
+    </tr>
+    <tr>
+      <th>4</th>
+      <td>qOverP</td>
+      <td>track</td>
+      <td>float32</td>
+      <td>1/MeV</td>
+    </tr>
+    <tr>
+      <th>5</th>
+      <td>lifetimeSignedD0Significance</td>
+      <td>track</td>
+      <td>float16</td>
+      <td>1</td>
+    </tr>
+    <tr>
+      <th>6</th>
+      <td>lifetimeSignedZ0SinThetaSignificance</td>
+      <td>track</td>
+      <td>float16</td>
+      <td>1</td>
+    </tr>
+    <tr>
+      <th>7</th>
+      <td>phiUncertainty</td>
+      <td>track</td>
+      <td>float16</td>
+      <td>rad</td>
+    </tr>
+    <tr>
+      <th>8</th>
+      <td>thetaUncertainty</td>
+      <td>track</td>
+      <td>float16</td>
+      <td>rad</td>
+    </tr>
+    <tr>
+      <th>9</th>
+      <td>qOverPUncertainty</td>
+      <td>track</td>
+      <td>float32</td>
+      <td>1/MeV</td>
+    </tr>
+    <tr>
+      <th>10</th>
+      <td>numberOfPixelHits</td>
+      <td>track</td>
+      <td>uint8</td>
+      <td>count</td>
+    </tr>
+    <tr>
+      <th>11</th>
+      <td>numberOfSCTHits</td>
+      <td>track</td>
+      <td>uint8</td>
+      <td>count</td>
+    </tr>
+    <tr>
+      <th>12</th>
+      <td>numberOfInnermostPixelLayerHits</td>
+      <td>track</td>
+      <td>uint8</td>
+      <td>count</td>
+    </tr>
+    <tr>
+      <th>13</th>
+      <td>numberOfNextToInnermostPixelLayerHits</td>
+      <td>track</td>
+      <td>uint8</td>
+      <td>count</td>
+    </tr>
+    <tr>
+      <th>14</th>
+      <td>numberOfInnermostPixelLayerSharedHits</td>
+      <td>track</td>
+      <td>uint8</td>
+      <td>count</td>
+    </tr>
+    <tr>
+      <th>15</th>
+      <td>numberOfInnermostPixelLayerSplitHits</td>
+      <td>track</td>
+      <td>uint8</td>
+      <td>count</td>
+    </tr>
+    <tr>
+      <th>16</th>
+      <td>numberOfPixelSharedHits</td>
+      <td>track</td>
+      <td>uint8</td>
+      <td>count</td>
+    </tr>
+    <tr>
+      <th>17</th>
+      <td>numberOfPixelSplitHits</td>
+      <td>track</td>
+      <td>uint8</td>
+      <td>count</td>
+    </tr>
+    <tr>
+      <th>18</th>
+      <td>numberOfSCTSharedHits</td>
+      <td>track</td>
+      <td>uint8</td>
+      <td>count</td>
+    </tr>
+    <tr>
+      <th>19</th>
+      <td>pt_btagJes</td>
+      <td>jet</td>
+      <td>float32</td>
+      <td>MeV</td>
+    </tr>
+    <tr>
+      <th>20</th>
+      <td>eta_btagJes</td>
+      <td>jet</td>
+      <td>float16</td>
+      <td>1</td>
+    </tr>
+  </tbody>
+</table>
+</div></div><div class="scroll output-table"><div>
+
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>d0</th>
+      <th>z0SinTheta</th>
+      <th>dphi</th>
+      <th>deta</th>
+      <th>qOverP</th>
+      <th>lifetimeSignedD0Significance</th>
+      <th>lifetimeSignedZ0SinThetaSignificance</th>
+      <th>phiUncertainty</th>
+      <th>thetaUncertainty</th>
+      <th>qOverPUncertainty</th>
+      <th>...</th>
+      <th>numberOfSCTHits</th>
+      <th>numberOfInnermostPixelLayerHits</th>
+      <th>numberOfNextToInnermostPixelLayerHits</th>
+      <th>numberOfInnermostPixelLayerSharedHits</th>
+      <th>numberOfInnermostPixelLayerSplitHits</th>
+      <th>numberOfPixelSharedHits</th>
+      <th>numberOfPixelSplitHits</th>
+      <th>numberOfSCTSharedHits</th>
+      <th>pt_btagJes</th>
+      <th>eta_btagJes</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>-0.438721</td>
+      <td>0.103455</td>
+      <td>0.085449</td>
+      <td>-0.007913</td>
+      <td>0.000136</td>
+      <td>24.421875</td>
+      <td>1.245117</td>
+      <td>0.000392</td>
+      <td>0.001017</td>
+      <td>2.097114e-06</td>
+      <td>...</td>
+      <td>6.0</td>
+      <td>1.0</td>
+      <td>1.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>128479.390625</td>
+      <td>-0.120728</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>0.380859</td>
+      <td>-0.176270</td>
+      <td>-0.070740</td>
+      <td>0.043490</td>
+      <td>-0.000119</td>
+      <td>18.328125</td>
+      <td>2.089844</td>
+      <td>0.000359</td>
+      <td>0.000916</td>
+      <td>1.491454e-06</td>
+      <td>...</td>
+      <td>7.0</td>
+      <td>1.0</td>
+      <td>1.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>128479.390625</td>
+      <td>-0.120728</td>
+    </tr>
+    <tr>
+      <th>2</th>
+      <td>0.194702</td>
+      <td>-0.269043</td>
+      <td>-0.041290</td>
+      <td>0.056068</td>
+      <td>-0.000103</td>
+      <td>10.273438</td>
+      <td>3.232422</td>
+      <td>0.000321</td>
+      <td>0.000868</td>
+      <td>1.965892e-06</td>
+      <td>...</td>
+      <td>8.0</td>
+      <td>1.0</td>
+      <td>1.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>2.0</td>
+      <td>128479.390625</td>
+      <td>-0.120728</td>
+    </tr>
+    <tr>
+      <th>3</th>
+      <td>-0.323242</td>
+      <td>0.309814</td>
+      <td>0.068237</td>
+      <td>-0.063106</td>
+      <td>-0.000434</td>
+      <td>8.296875</td>
+      <td>3.091797</td>
+      <td>0.001031</td>
+      <td>0.001575</td>
+      <td>5.190623e-06</td>
+      <td>...</td>
+      <td>8.0</td>
+      <td>1.0</td>
+      <td>1.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>128479.390625</td>
+      <td>-0.120728</td>
+    </tr>
+    <tr>
+      <th>4</th>
+      <td>-0.115601</td>
+      <td>-0.005749</td>
+      <td>0.023361</td>
+      <td>0.003311</td>
+      <td>-0.000056</td>
+      <td>8.281250</td>
+      <td>0.096375</td>
+      <td>0.000199</td>
+      <td>0.000648</td>
+      <td>9.159835e-07</td>
+      <td>...</td>
+      <td>8.0</td>
+      <td>1.0</td>
+      <td>1.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>128479.390625</td>
+      <td>-0.120728</td>
+    </tr>
+    <tr>
+      <th>5</th>
+      <td>0.182617</td>
+      <td>0.261230</td>
+      <td>-0.038300</td>
+      <td>-0.059182</td>
+      <td>0.000325</td>
+      <td>5.285156</td>
+      <td>2.765625</td>
+      <td>0.000843</td>
+      <td>0.001338</td>
+      <td>4.000950e-06</td>
+      <td>...</td>
+      <td>6.0</td>
+      <td>1.0</td>
+      <td>1.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>128479.390625</td>
+      <td>-0.120728</td>
+    </tr>
+    <tr>
+      <th>6</th>
+      <td>0.031799</td>
+      <td>0.208618</td>
+      <td>-0.008606</td>
+      <td>-0.036691</td>
+      <td>0.000255</td>
+      <td>1.129883</td>
+      <td>2.279297</td>
+      <td>0.000654</td>
+      <td>0.001133</td>
+      <td>3.265097e-06</td>
+      <td>...</td>
+      <td>10.0</td>
+      <td>1.0</td>
+      <td>1.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>1.0</td>
+      <td>128479.390625</td>
+      <td>-0.120728</td>
+    </tr>
+    <tr>
+      <th>7</th>
+      <td>-0.019241</td>
+      <td>-0.016251</td>
+      <td>0.156616</td>
+      <td>0.187775</td>
+      <td>0.000327</td>
+      <td>0.634277</td>
+      <td>0.170654</td>
+      <td>0.000760</td>
+      <td>0.001389</td>
+      <td>3.575308e-06</td>
+      <td>...</td>
+      <td>8.0</td>
+      <td>1.0</td>
+      <td>1.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>128479.390625</td>
+      <td>-0.120728</td>
+    </tr>
+    <tr>
+      <th>8</th>
+      <td>-0.006886</td>
+      <td>0.021942</td>
+      <td>-0.032043</td>
+      <td>-0.059165</td>
+      <td>-0.000065</td>
+      <td>0.476562</td>
+      <td>0.366211</td>
+      <td>0.000218</td>
+      <td>0.000659</td>
+      <td>1.051081e-06</td>
+      <td>...</td>
+      <td>8.0</td>
+      <td>1.0</td>
+      <td>1.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>1.0</td>
+      <td>128479.390625</td>
+      <td>-0.120728</td>
+    </tr>
+    <tr>
+      <th>9</th>
+      <td>0.003717</td>
+      <td>0.020233</td>
+      <td>-0.042908</td>
+      <td>-0.041892</td>
+      <td>0.000152</td>
+      <td>0.178345</td>
+      <td>0.234863</td>
+      <td>0.000448</td>
+      <td>0.000928</td>
+      <td>3.627458e-06</td>
+      <td>...</td>
+      <td>6.0</td>
+      <td>1.0</td>
+      <td>1.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>128479.390625</td>
+      <td>-0.120728</td>
+    </tr>
+    <tr>
+      <th>10</th>
+      <td>-0.042816</td>
+      <td>-0.040619</td>
+      <td>-0.017746</td>
+      <td>-0.002140</td>
+      <td>-0.000773</td>
+      <td>-0.735840</td>
+      <td>-0.323730</td>
+      <td>0.001579</td>
+      <td>0.002392</td>
+      <td>9.034364e-06</td>
+      <td>...</td>
+      <td>10.0</td>
+      <td>1.0</td>
+      <td>1.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>0.0</td>
+      <td>128479.390625</td>
+      <td>-0.120728</td>
+    </tr>
+  </tbody>
+</table>
+<p>11 rows × 21 columns</p>
+</div></div><pre class="stdout">event 31590324 有效径迹数 11 类别 b</pre></div><section class="prose"><p>接下来，把 b、c 和 light 喷注的分布画在一起。先想一想，开篇这个喷注在 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>d</mi><mn>0</mn></msub></mrow><annotation encoding="application/x-tex">d_0</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.8444em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal">d</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight">0</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span> 的直方图里贡献了几次？在喷注横动量的直方图里呢？</p>
+<p>19 个径迹变量按有效径迹计数，所以它在第一张图里贡献了 11 次。最后两个喷注变量按喷注计数，它在横动量图里只贡献 1 次。</p>
+<blockquote>
+<p>纵轴是概率密度。每幅图的三类喷注共用相同的横坐标范围，图例括号中的数字表示落在显示范围之外的比例。计算概率密度时，这些样本仍然计入总数。</p>
+</blockquote>
+</section><section class="listing"><div class="tools"><span>Python</span><button class="copy">复制</button><button class="toggle" aria-expanded="true" aria-controls="notes-11">收起解读 −</button></div><div class="split" style="--groups:6"><div class="gutter" aria-hidden="true"><span class="nums" data-line="1">1
+2
+3
+4</span><span class="nums" data-line="5">5
+6
+7
+8</span><span class="nums" data-line="9">9
+10
+11</span><span class="nums" data-line="12">12
+13
+14
+15</span><span class="nums" data-line="16">16
+17
+18
+19
+20</span><span class="nums" data-line="21">21
+22
+23
+24
+25</span></div><pre tabindex="0"><code><span class="chunk" data-line="1"><span class="hljs-keyword">def</span> <span class="hljs-title function_">distributions</span>():
+    fig, axes = plt.<span class="hljs-title function_ invoke__">subplots</span>(<span class="hljs-number">7</span>, <span class="hljs-number">3</span>, figsize=(<span class="hljs-number">14</span>, <span class="hljs-number">19</span>), layout=<span class="hljs-string">&#x27;constrained&#x27;</span>)
+    <span class="hljs-comment"># 和分位数估计使用同一批随机抽出的训练喷注</span>
+    labels = {<span class="hljs-string">&#x27;jet&#x27;</span>: y[take], <span class="hljs-string">&#x27;track&#x27;</span>: np.<span class="hljs-title function_ invoke__">repeat</span>(y[take], nvalid[take])}</span>
+<span class="chunk" data-line="5">    <span class="hljs-keyword">for</span> j, (key, level, _, unit) <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(schema):
+        ax = axes.<span class="hljs-property">fla</span>t[j]
+        names = TRACK <span class="hljs-keyword">if</span> level == <span class="hljs-string">&#x27;track&#x27;</span> <span class="hljs-keyword">else</span> JET
+        values = sample[level][:, names.<span class="hljs-title function_ invoke__">index</span>(key)]</span>
+<span class="chunk" data-line="9">        finite = np.<span class="hljs-title function_ invoke__">isfinite</span>(values)
+        values, target = values[finite], labels[level][finite]
+        lo, hi = np.<span class="hljs-title function_ invoke__">quantile</span>(values, [<span class="hljs-number">.005</span>, <span class="hljs-number">.995</span>])</span>
+<span class="chunk" data-line="12">        <span class="hljs-keyword">if</span> unit == <span class="hljs-string">&#x27;count&#x27;</span>:
+            edges = np.<span class="hljs-title function_ invoke__">arange</span>(-<span class="hljs-number">.5</span>, <span class="hljs-built_in">max</span>(hi, <span class="hljs-number">2</span>) + <span class="hljs-number">1.5</span>)
+        <span class="hljs-keyword">else</span>:
+            edges = np.<span class="hljs-title function_ invoke__">linspace</span>(lo, hi, <span class="hljs-number">45</span>)</span>
+<span class="chunk" data-line="16">        <span class="hljs-keyword">for</span> k, label <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(classes):
+            z = values[target == k]
+            counts, _ = np.<span class="hljs-title function_ invoke__">histogram</span>(z, bins=edges)
+            ax.<span class="hljs-title function_ invoke__">stairs</span>(counts / (<span class="hljs-built_in">len</span>(z) * np.<span class="hljs-title function_ invoke__">diff</span>(edges)), edges, color=colors[k],
+                      label=<span class="hljs-string">f&#x27;<span class="hljs-subst">{label}</span> (<span class="hljs-subst">{<span class="hljs-number">1</span>-counts.<span class="hljs-built_in">sum</span>()/<span class="hljs-built_in">len</span>(z):<span class="hljs-number">.1</span>%}</span>)&#x27;</span>)</span>
+<span class="chunk" data-line="21">        ax.<span class="hljs-title function_ invoke__">set_title</span>(<span class="hljs-string">f&#x27;<span class="hljs-subst">{key}</span> [<span class="hljs-subst">{unit}</span>]&#x27;</span>, fontsize=<span class="hljs-number">10</span>)
+        ax.<span class="hljs-title function_ invoke__">legend</span>(fontsize=<span class="hljs-number">7</span>)
+    plt.<span class="hljs-title function_ invoke__">show</span>()
+
+distributions()</span></code></pre><aside id="notes-11" aria-label="代码解读"><div class="annotation" tabindex="0" role="note" aria-label="第 1–4 行解读" data-line="1"><p><span class="line-ref" aria-hidden="true">1–4</span>按 7 行 3 列排列 21 个变量。每个喷注的类别要重复到所属的每一条径迹上，才能按味道分组。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 5–8 行解读" data-line="5"><p><span class="line-ref" aria-hidden="true">5–8</span>按字段名从抽样表中找到对应列。径迹量每条有效径迹贡献一次，喷注量每个喷注只贡献一次。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 9–11 行解读" data-line="9"><p><span class="line-ref" aria-hidden="true">9–11</span>去掉非有限值，并用相同掩码筛选标签。分位数取自三类合并的样本，便于共用同一组横坐标。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 12–15 行解读" data-line="12"><p><span class="line-ref" aria-hidden="true">12–15</span>计数是整数，分箱边界放在相邻整数中间。连续变量则把中间的 99% 范围等分成 44 格。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 16–20 行解读" data-line="16"><p><span class="line-ref" aria-hidden="true">16–20</span>分别统计三类在每个区间里的数量。除以该类总数和区间宽度得到概率密度，图例列出范围外的比例。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 21–25 行解读" data-line="21"><p><span class="line-ref" aria-hidden="true">21–25</span>为每幅图写出变量名和单位，用图例区分三类。调用函数即可在 Notebook 里显示整页分布图。</p>
+</div></aside></div></section><div class="output"><a class="plot" href="assets/output/3-11-0.png" target="_blank" title="打开原图"><img src="assets/output/3-11-0.png" alt="第3章 · 第11段的输出"></a></div><section class="prose"><p>先比较 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>d</mi><mn>0</mn></msub></mrow><annotation encoding="application/x-tex">d_0</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.8444em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal">d</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight">0</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span> 和带符号的 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>d</mi><mn>0</mn></msub></mrow><annotation encoding="application/x-tex">d_0</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.8444em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal">d</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight">0</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span> 显著度。哪一幅图里，b 喷注和轻味喷注在正值一侧的差别更明显？再看看像素探测器的命中数，三类分布有多大程度的重叠？</p>
+<blockquote>
+<p>回到第一条径迹。它的几何冲击参数 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>d</mi><mn>0</mn></msub></mrow><annotation encoding="application/x-tex">d_0</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.8444em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal">d</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight">0</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span> 约为 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>0.439</mn></mrow><annotation encoding="application/x-tex">-0.439</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">−</span><span class="mord">0.439</span></span></span></span> mm，带符号的显著度却是 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>24.42</mn></mrow><annotation encoding="application/x-tex">+24.42</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">+</span><span class="mord">24.42</span></span></span></span>。这是因为后者采用了与粒子寿命有关的符号约定，还要考虑位移相对于喷注方向的关系。直接把表中的 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>d</mi><mn>0</mn></msub></mrow><annotation encoding="application/x-tex">d_0</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.8444em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal">d</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight">0</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span> 除以测量误差，得不到这里的符号。</p>
+</blockquote>
+</section><section class="prose"><p>有些变量的分布拖着很长的尾巴。少量特别大的数就可能明显改变标准差，导致大部分数据在标准化后挤在很小的范围里。我们先把非有限值替换成这一列的训练样本中位数，再把低于 0.1% 分位点和高于 99.9% 分位点的值分别限制在这两个边界上。</p>
+<p>如果上下两个分位点相同，例如某项命中计数几乎总是 0，就跳过这一列的截尾操作。否则，少数非零的测量也会被改成 0。接下来用 <code>partial_fit</code> 分块计算训练集的均值和方差。</p>
+</section><section class="listing"><div class="tools"><span>Python</span><button class="copy">复制</button><button class="toggle" aria-expanded="true" aria-controls="notes-12">收起解读 −</button></div><div class="split" style="--groups:6"><div class="gutter" aria-hidden="true"><span class="nums" data-line="1">1
+2
+3</span><span class="nums" data-line="4">4
+5
+6
+7
+8
+9</span><span class="nums" data-line="10">10
+11
+12
+13
+14</span><span class="nums" data-line="15">15
+16
+17
+18</span><span class="nums" data-line="19">19
+20
+21
+22</span><span class="nums" data-line="23">23
+24
+25
+26
+27</span></div><pre tabindex="0"><code><span class="chunk" data-line="1"><span class="hljs-keyword">def</span> <span class="hljs-title function_">limits</span>(<span class="hljs-params">key, x</span>):
+    x = np.<span class="hljs-title function_ invoke__">where</span>(np.<span class="hljs-title function_ invoke__">isfinite</span>(x), x, np.<span class="hljs-property">nan</span>)
+    lo, mid, hi = np.<span class="hljs-title function_ invoke__">nanquantile</span>(x, [<span class="hljs-number">.001</span>, <span class="hljs-number">.5</span>, <span class="hljs-number">.999</span>], axis=<span class="hljs-number">0</span>).<span class="hljs-title function_ invoke__">astype</span>(<span class="hljs-string">&#x27;float32&#x27;</span>)</span>
+<span class="chunk" data-line="4">    <span class="hljs-comment"># 第三章按列截尾，上下界重合时保留原值</span>
+    clip = (lo &lt; hi) &amp; (key != <span class="hljs-string">&#x27;dnn&#x27;</span>)
+    <span class="hljs-keyword">return</span> np.<span class="hljs-title function_ invoke__">where</span>(clip, lo, -np.<span class="hljs-property">inf</span>), mid, np.<span class="hljs-title function_ invoke__">where</span>(clip, hi, np.<span class="hljs-property">inf</span>)
+
+bounds = {k: limits(k, sample[k]) <span class="hljs-keyword">for</span> k <span class="hljs-keyword">in</span> fields}
+</span>
+<span class="chunk" data-line="10"><span class="hljs-keyword">def</span> <span class="hljs-title function_">clean</span>(<span class="hljs-params">key, x</span>):
+    low, median, high = bounds[key]
+    values = np.<span class="hljs-title function_ invoke__">where</span>(np.<span class="hljs-title function_ invoke__">isfinite</span>(x), x, median)
+    <span class="hljs-keyword">return</span> np.<span class="hljs-title function_ invoke__">clip</span>(values, low, high)
+</span>
+<span class="chunk" data-line="15"><span class="hljs-keyword">def</span> <span class="hljs-title function_">fit_scaler</span>(<span class="hljs-params">key</span>):
+    scaler = StandardScaler()
+    in_train = np.<span class="hljs-title function_ invoke__">zeros</span>(<span class="hljs-built_in">len</span>(y), dtype=<span class="hljs-built_in">bool</span>)
+    in_train[train] = <span class="hljs-literal">True</span></span>
+<span class="chunk" data-line="19">    <span class="hljs-keyword">with</span> h5py.<span class="hljs-title function_ invoke__">File</span>(raw_cache, <span class="hljs-string">&#x27;r&#x27;</span>) <span class="hljs-keyword">as</span> f:
+        ds = f[key]
+        <span class="hljs-keyword">for</span> s <span class="hljs-keyword">in</span> blocks(<span class="hljs-built_in">len</span>(y)):
+            rows, mask = field_rows(key, s, in_train[s])</span>
+<span class="chunk" data-line="23">            <span class="hljs-keyword">if</span> mask.<span class="hljs-title function_ invoke__">any</span>():
+                scaler.<span class="hljs-title function_ invoke__">partial_fit</span>(clean(key, ds[rows][mask]))
+    <span class="hljs-keyword">return</span> scaler
+
+scalers = {k: fit_scaler(k) <span class="hljs-keyword">for</span> k <span class="hljs-keyword">in</span> fields}</span></code></pre><aside id="notes-12" aria-label="代码解读"><div class="annotation" tabindex="0" role="note" aria-label="第 1–3 行解读" data-line="1"><p><span class="line-ref" aria-hidden="true">1–3</span>将非有限测量统一记作 NaN，按列忽略它们，估计 0.1%、50% 和 99.9% 分位数。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 4–9 行解读" data-line="4"><p><span class="line-ref" aria-hidden="true">4–9</span>第一章只做缺失值填补。第三章若某列上下界相同，就跳过截尾，避免把罕见计数全部抹掉。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 10–14 行解读" data-line="10"><p><span class="line-ref" aria-hidden="true">10–14</span>先用这一列的训练样本中位数填补缺失值，再把超出上下界的尾部数值限制在边界上。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 15–18 行解读" data-line="15"><p><span class="line-ref" aria-hidden="true">15–18</span>为当前特征表单独创建标准化器，并用布尔掩码标出所有训练喷注的位置。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 19–22 行解读" data-line="19"><p><span class="line-ref" aria-hidden="true">19–22</span>再遍历一次完整训练集。按喷注和径迹的对应关系选择有效行，依次把各块交给标准化器。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 23–27 行解读" data-line="23"><p><span class="line-ref" aria-hidden="true">23–27</span><code>partial_fit</code> 累计更新均值和方差。最终每一组特征都使用全部训练数据估计出的尺度。</p>
+</div></aside></div></section><section class="prose"><p>现在用训练集确定的参数处理三个集合。下面的代码把同一喷注的两个变量补到每条径迹的 19 个变量后面，将这 21 列写入本地 H5 文件。这样，训练 10 轮只需做一次预处理。</p>
+</section><section class="listing"><div class="tools"><span>Python</span><button class="copy">复制</button><button class="toggle" aria-expanded="true" aria-controls="notes-13">收起解读 −</button></div><div class="split" style="--groups:8"><div class="gutter" aria-hidden="true"><span class="nums" data-line="1">1
+2
+3
+4
+5</span><span class="nums" data-line="6">6
+7
+8
+9</span><span class="nums" data-line="10">10
+11
+12
+13
+14</span><span class="nums" data-line="15">15
+16
+17
+18</span><span class="nums" data-line="19">19
+20
+21
+22
+23</span><span class="nums" data-line="24">24
+25
+26
+27</span><span class="nums" data-line="28">28
+29
+30
+31
+32</span><span class="nums" data-line="33">33
+34
+35
+36
+37
+38</span></div><pre tabindex="0"><code><span class="chunk" data-line="1"><span class="hljs-keyword">def</span> <span class="hljs-title function_">transform_block</span>(<span class="hljs-params">f, s</span>):
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">transform</span>(<span class="hljs-params">key, rows</span>):
+        <span class="hljs-keyword">return</span> scalers[key].<span class="hljs-title function_ invoke__">transform</span>(clean(key, f[key][rows]))
+    <span class="hljs-keyword">if</span> mode == <span class="hljs-string">&#x27;dnn&#x27;</span>:
+        <span class="hljs-keyword">return</span> transform(<span class="hljs-string">&#x27;dnn&#x27;</span>, s)</span>
+<span class="chunk" data-line="6">    jet = transform(<span class="hljs-string">&#x27;jet&#x27;</span>, s)
+    track = transform(<span class="hljs-string">&#x27;track&#x27;</span>, <span class="hljs-built_in">slice</span>(offset[s.<span class="hljs-property">start</span>], offset[s.<span class="hljs-property">stop</span>]))
+    <span class="hljs-keyword">return</span> np.<span class="hljs-title function_ invoke__">column_stack</span>([track, np.<span class="hljs-title function_ invoke__">repeat</span>(jet, nvalid[s], axis=<span class="hljs-number">0</span>)])
+</span>
+<span class="chunk" data-line="10"><span class="hljs-keyword">def</span> <span class="hljs-title function_">write_cache</span>(<span class="hljs-params">path</span>):
+    partial = path.<span class="hljs-title function_ invoke__">with_suffix</span>(<span class="hljs-string">&#x27;.part&#x27;</span>)
+    <span class="hljs-keyword">with</span> h5py.<span class="hljs-title function_ invoke__">File</span>(raw_cache, <span class="hljs-string">&#x27;r&#x27;</span>) <span class="hljs-keyword">as</span> f, h5py.<span class="hljs-title function_ invoke__">File</span>(partial, <span class="hljs-string">&#x27;w&#x27;</span>) <span class="hljs-keyword">as</span> out:
+        <span class="hljs-keyword">for</span> k <span class="hljs-keyword">in</span> (<span class="hljs-string">&#x27;row&#x27;</span>, <span class="hljs-string">&#x27;event&#x27;</span>, <span class="hljs-string">&#x27;label&#x27;</span>, <span class="hljs-string">&#x27;count&#x27;</span>):
+            f.<span class="hljs-title function_ invoke__">copy</span>(k, out)</span>
+<span class="chunk" data-line="15">        <span class="hljs-keyword">for</span> name, ix <span class="hljs-keyword">in</span> splits.<span class="hljs-title function_ invoke__">items</span>():
+            out[name] = ix
+            length = <span class="hljs-built_in">int</span>(nvalid[ix].<span class="hljs-title function_ invoke__">sum</span>()) <span class="hljs-keyword">if</span> mode == <span class="hljs-string">&#x27;track&#x27;</span> <span class="hljs-keyword">else</span> <span class="hljs-built_in">len</span>(ix)
+            out.<span class="hljs-title function_ invoke__">create_dataset</span>(name+<span class="hljs-string">&#x27;_x&#x27;</span>, (length, <span class="hljs-number">21</span>), dtype=<span class="hljs-string">&#x27;float32&#x27;</span>)</span>
+<span class="chunk" data-line="19">        cursor = <span class="hljs-built_in">dict</span>.<span class="hljs-title function_ invoke__">fromkeys</span>(splits, <span class="hljs-number">0</span>)
+        group = np.<span class="hljs-title function_ invoke__">empty</span>(<span class="hljs-built_in">len</span>(y), dtype=<span class="hljs-string">&#x27;uint8&#x27;</span>)
+        <span class="hljs-keyword">for</span> g, ix <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(splits.<span class="hljs-title function_ invoke__">values</span>()):
+            group[ix] = g
+</span>
+<span class="chunk" data-line="24">        <span class="hljs-keyword">for</span> s <span class="hljs-keyword">in</span> blocks(<span class="hljs-built_in">len</span>(y)):
+            x = transform_block(f, s)
+            <span class="hljs-keyword">assert</span> np.<span class="hljs-title function_ invoke__">isfinite</span>(x).<span class="hljs-title function_ invoke__">all</span>()
+            codes = np.<span class="hljs-title function_ invoke__">repeat</span>(group[s], nvalid[s]) <span class="hljs-keyword">if</span> mode == <span class="hljs-string">&#x27;track&#x27;</span> <span class="hljs-keyword">else</span> group[s]</span>
+<span class="chunk" data-line="28">            <span class="hljs-keyword">for</span> g, name <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(splits):
+                part = x[codes == g]
+                start = cursor[name]
+                out[name+<span class="hljs-string">&#x27;_x&#x27;</span>][start:start+<span class="hljs-built_in">len</span>(part)] = part
+                cursor[name] += <span class="hljs-built_in">len</span>(part)</span>
+<span class="chunk" data-line="33">        <span class="hljs-keyword">for</span> name <span class="hljs-keyword">in</span> splits:
+            <span class="hljs-keyword">assert</span> cursor[name] == <span class="hljs-built_in">len</span>(out[name+<span class="hljs-string">&#x27;_x&#x27;</span>])
+    partial.<span class="hljs-title function_ invoke__">replace</span>(path)
+
+cache = Path(mode + <span class="hljs-string">&#x27;-cache.h5&#x27;</span>)
+write_cache(cache)</span></code></pre><aside id="notes-13" aria-label="代码解读"><div class="annotation" tabindex="0" role="note" aria-label="第 1–5 行解读" data-line="1"><p><span class="line-ref" aria-hidden="true">1–5</span>先填补再标准化。使用训练集已经拟合好的参数对所有集合做同样的变换，每块只处理一次。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 6–9 行解读" data-line="6"><p><span class="line-ref" aria-hidden="true">6–9</span>第三章在每条径迹的 19 个量后追加所属喷注的 2 个量，形成长度为 21 的输入向量。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 10–14 行解读" data-line="10"><p><span class="line-ref" aria-hidden="true">10–14</span>打开原始特征和新缓存，复制行号、事件号、标签和径迹计数。这样后面仍能追溯到原始喷注。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 15–18 行解读" data-line="15"><p><span class="line-ref" aria-hidden="true">15–18</span>为每个集合预留独立的数据表。第一章每行一个喷注，第三章每行一条有效径迹，均为 21 列。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 19–23 行解读" data-line="19"><p><span class="line-ref" aria-hidden="true">19–23</span>为三个集合分别维护写入位置，并给每个喷注标上所属集合的编号。编号不参与训练。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 24–27 行解读" data-line="24"><p><span class="line-ref" aria-hidden="true">24–27</span>逐块变换并检查是否还有非有限值。径迹输入要把集合编号重复到每条径迹上。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 28–32 行解读" data-line="28"><p><span class="line-ref" aria-hidden="true">28–32</span>把同一集合的行连续写进文件，写完后更新位置。以后训练时就不必重复解压所有原始字段。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 33–38 行解读" data-line="33"><p><span class="line-ref" aria-hidden="true">33–38</span>检查三个写入位置恰好到达表尾，防止最后一块遗漏。再把完整结果保存为本章的缓存。</p>
+</div></aside></div></section><section class="prose"><h3 id="part-5">将不同长度的喷注组成一个批次</h3>
+<p>假设这一批只有两个喷注，一个有 11 条径迹，另一个有 6 条。要把它们放进一个张量，我们可以给第二个喷注补 5 行零。这样，输入张量的形状就是 <code>[2, 11, 21]</code>。下一个批次如果最长只有 8 条径迹，就只需补到 8 行。</p>
+<p>还记得第二章的教室吗？这 5 个补出来的位置就像教室里的空座位。我们还得告诉模型哪些座位有人。为此，另外准备一张形状为 <code>[2, 11]</code> 的布尔<strong>掩码（mask）</strong>，在代码中记作 <code>valid</code>。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>喷注</th>
+<th>前 6 个位置</th>
+<th>后 5 个位置</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>有 11 条径迹</td>
+<td>全为 <code>True</code></td>
+<td>全为 <code>True</code></td>
+</tr>
+<tr>
+<td>有 6 条径迹</td>
+<td>全为 <code>True</code></td>
+<td>全为 <code>False</code></td>
+</tr>
+</tbody></table></div>
+<p>下面的 <code>build_batch</code> 同时返回补齐后的输入和掩码。注意区分读盘时的块和训练时的批次。前者决定每次从磁盘读多少数据，后者决定模型一次处理多少个喷注。</p>
+</section><section class="listing"><div class="tools"><span>Python</span><button class="copy">复制</button><button class="toggle" aria-expanded="true" aria-controls="notes-14">收起解读 −</button></div><div class="split" style="--groups:3"><div class="gutter" aria-hidden="true"><span class="nums" data-line="1">1
+2
+3
+4</span><span class="nums" data-line="5">5
+6
+7
+8</span><span class="nums" data-line="9">9
+10
+11
+12
+13</span></div><pre tabindex="0"><code><span class="chunk" data-line="1"><span class="hljs-keyword">def</span> <span class="hljs-title function_">build_batch</span>(<span class="hljs-params">values, starts, counts, width=<span class="hljs-literal">None</span></span>):
+    <span class="hljs-comment"># 每个喷注只补齐到当前批次所需的最大长度</span>
+    col = np.<span class="hljs-title function_ invoke__">arange</span>(width <span class="hljs-keyword">if</span> width <span class="hljs-keyword">is</span> <span class="hljs-keyword">not</span> <span class="hljs-literal">None</span> <span class="hljs-keyword">else</span> counts.<span class="hljs-title function_ invoke__">max</span>())
+    valid = col &lt; counts[:, <span class="hljs-literal">None</span>]</span>
+<span class="chunk" data-line="5">    indices = starts[:, <span class="hljs-literal">None</span>] + col
+    indices[~valid] = -<span class="hljs-number">1</span>  <span class="hljs-comment"># 最后一行是预留的全零行</span>
+    <span class="hljs-keyword">return</span> values[indices], valid
+</span>
+<span class="chunk" data-line="9"><span class="hljs-keyword">def</span> <span class="hljs-title function_">read_block</span>(<span class="hljs-params">ds, start, stop</span>):
+    values = np.<span class="hljs-title function_ invoke__">empty</span>((stop - start + <span class="hljs-number">1</span>, <span class="hljs-number">21</span>), dtype=<span class="hljs-string">&#x27;float32&#x27;</span>)
+    ds.<span class="hljs-title function_ invoke__">read_direct</span>(values, np.<span class="hljs-property">s</span>_[start:stop], np.<span class="hljs-property">s</span>_[:-<span class="hljs-number">1</span>])
+    values[-<span class="hljs-number">1</span>] = <span class="hljs-number">0</span>
+    <span class="hljs-keyword">return</span> values</span></code></pre><aside id="notes-14" aria-label="代码解读"><div class="annotation" tabindex="0" role="note" aria-label="第 1–4 行解读" data-line="1"><p><span class="line-ref" aria-hidden="true">1–4</span>把每个喷注的有效长度与列下标逐一比较，得到形状为“批量 × 本批最大长度”的布尔掩码。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 5–8 行解读" data-line="5"><p><span class="line-ref" aria-hidden="true">5–8</span>在每个喷注的起点上加列下标，找到对应径迹。无效位置统一读取最后一行的零向量。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 9–13 行解读" data-line="9"><p><span class="line-ref" aria-hidden="true">9–13</span><code>read_direct</code> 将一个连续区间读进预分配的数组，尾部额外留一行零向量，供补齐时复用。</p>
+</div></aside></div></section><section class="listing"><div class="tools"><span>Python</span><button class="copy">复制</button><button class="toggle" aria-expanded="true" aria-controls="notes-15">收起解读 −</button></div><div class="split" style="--groups:12"><div class="gutter" aria-hidden="true"><span class="nums" data-line="1">1
+2
+3
+4</span><span class="nums" data-line="5">5
+6
+7
+8
+9</span><span class="nums" data-line="10">10
+11
+12</span><span class="nums" data-line="13">13
+14
+15</span><span class="nums" data-line="16">16
+17
+18</span><span class="nums" data-line="19">19
+20
+21
+22</span><span class="nums" data-line="23">23
+24
+25
+26
+27
+28</span><span class="nums" data-line="29">29
+30
+31
+32
+33</span><span class="nums" data-line="34">34
+35
+36
+37
+38
+39</span><span class="nums" data-line="40">40
+41
+42</span><span class="nums" data-line="43">43
+44
+45
+46</span><span class="nums" data-line="47">47
+48</span></div><pre tabindex="0"><code><span class="chunk" data-line="1"><span class="hljs-keyword">class</span> <span class="hljs-title class_">JetBatches</span>(<span class="hljs-title class_ inherited__">IterableDataset</span>):
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self, name, batch_size</span>):
+        <span class="hljs-variable language_">self</span>.<span class="hljs-property">name</span>, <span class="hljs-variable language_">self</span>.<span class="hljs-property">batch_size</span> = name, batch_size
+        <span class="hljs-variable language_">self</span>.<span class="hljs-property">ix</span> = splits[name]</span>
+<span class="chunk" data-line="5">        <span class="hljs-variable language_">self</span>.<span class="hljs-property">epoch</span> = <span class="hljs-number">0</span>
+        <span class="hljs-variable language_">self</span>.<span class="hljs-property">block</span> = <span class="hljs-built_in">max</span>(<span class="hljs-number">1</span>, BLOCK // batch_size) * batch_size
+        <span class="hljs-keyword">if</span> mode == <span class="hljs-string">&#x27;track&#x27;</span>:
+            <span class="hljs-variable language_">self</span>.<span class="hljs-property">offset</span> = np.<span class="hljs-property">r</span>_[<span class="hljs-number">0</span>, np.<span class="hljs-title function_ invoke__">cumsum</span>(nvalid[<span class="hljs-variable language_">self</span>.<span class="hljs-property">ix</span>], dtype=np.<span class="hljs-property">int64</span>)]
+</span>
+<span class="chunk" data-line="10">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__len__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-keyword">return</span> math.<span class="hljs-title function_ invoke__">ceil</span>(<span class="hljs-built_in">len</span>(<span class="hljs-variable language_">self</span>.<span class="hljs-property">ix</span>) / <span class="hljs-variable language_">self</span>.<span class="hljs-property">batch_size</span>)
+</span>
+<span class="chunk" data-line="13">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">set_epoch</span>(<span class="hljs-params">self, epoch</span>):
+        <span class="hljs-variable language_">self</span>.<span class="hljs-property">epoch</span> = epoch
+</span>
+<span class="chunk" data-line="16">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">plan</span>(<span class="hljs-params">self, epoch</span>):
+        worker = get_worker_info()
+        rank, total = (worker.<span class="hljs-property">id</span>, worker.<span class="hljs-property">num_workers</span>) <span class="hljs-keyword">if</span> worker <span class="hljs-keyword">else</span> (<span class="hljs-number">0</span>, <span class="hljs-number">1</span>)</span>
+<span class="chunk" data-line="19">        starts = np.<span class="hljs-title function_ invoke__">arange</span>(<span class="hljs-number">0</span>, <span class="hljs-built_in">len</span>(<span class="hljs-variable language_">self</span>.<span class="hljs-property">ix</span>), <span class="hljs-variable language_">self</span>.<span class="hljs-property">block</span>)
+        <span class="hljs-keyword">if</span> <span class="hljs-variable language_">self</span>.<span class="hljs-property">name</span> == <span class="hljs-string">&#x27;train&#x27;</span>:
+            np.<span class="hljs-property">random</span>.<span class="hljs-title function_ invoke__">default_rng</span>([SEED, epoch]).<span class="hljs-title function_ invoke__">shuffle</span>(starts)
+        <span class="hljs-keyword">for</span> start <span class="hljs-keyword">in</span> starts[rank::total]:</span>
+<span class="chunk" data-line="23">            stop = <span class="hljs-built_in">min</span>(start + <span class="hljs-variable language_">self</span>.<span class="hljs-property">block</span>, <span class="hljs-built_in">len</span>(<span class="hljs-variable language_">self</span>.<span class="hljs-property">ix</span>))
+            order = np.<span class="hljs-title function_ invoke__">arange</span>(start, stop)
+            <span class="hljs-keyword">if</span> <span class="hljs-variable language_">self</span>.<span class="hljs-property">name</span> == <span class="hljs-string">&#x27;train&#x27;</span>:
+                np.<span class="hljs-property">random</span>.<span class="hljs-title function_ invoke__">default_rng</span>([SEED, epoch, <span class="hljs-built_in">int</span>(start)]).<span class="hljs-title function_ invoke__">shuffle</span>(order)
+            <span class="hljs-keyword">yield</span> start, stop, order
+</span>
+<span class="chunk" data-line="29">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__iter__</span>(<span class="hljs-params">self</span>):
+        epoch = <span class="hljs-variable language_">self</span>.<span class="hljs-property">epoch</span>
+        <span class="hljs-variable language_">self</span>.<span class="hljs-property">epoch</span> += <span class="hljs-number">1</span>
+        <span class="hljs-keyword">with</span> h5py.<span class="hljs-title function_ invoke__">File</span>(cache, <span class="hljs-string">&#x27;r&#x27;</span>) <span class="hljs-keyword">as</span> f:
+            ds = f[<span class="hljs-variable language_">self</span>.<span class="hljs-property">name</span> + <span class="hljs-string">&#x27;_x&#x27;</span>]</span>
+<span class="chunk" data-line="34">            <span class="hljs-keyword">for</span> start, stop, order <span class="hljs-keyword">in</span> <span class="hljs-variable language_">self</span>.<span class="hljs-title function_ invoke__">plan</span>(epoch):
+                <span class="hljs-keyword">if</span> mode == <span class="hljs-string">&#x27;track&#x27;</span>:
+                    base = <span class="hljs-variable language_">self</span>.<span class="hljs-property">offse</span>t[start]
+                    values = read_block(ds, base, <span class="hljs-variable language_">self</span>.<span class="hljs-property">offse</span>t[stop])
+                <span class="hljs-keyword">else</span>:
+                    values = ds[start:stop]</span>
+<span class="chunk" data-line="40">                <span class="hljs-keyword">for</span> j <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">0</span>, <span class="hljs-built_in">len</span>(order), <span class="hljs-variable language_">self</span>.<span class="hljs-property">batch_size</span>):
+                    batch = order[j:j + <span class="hljs-variable language_">self</span>.<span class="hljs-property">batch_size</span>]
+                    ids = <span class="hljs-variable language_">self</span>.<span class="hljs-property">i</span>x[batch]</span>
+<span class="chunk" data-line="43">                    <span class="hljs-keyword">if</span> mode == <span class="hljs-string">&#x27;track&#x27;</span>:
+                        x, valid = build_batch(values, <span class="hljs-variable language_">self</span>.<span class="hljs-property">offse</span>t[batch] - base, nvalid[ids])
+                    <span class="hljs-keyword">else</span>:
+                        x = values[batch - start]</span>
+<span class="chunk" data-line="47">                        valid = np.<span class="hljs-title function_ invoke__">ones</span>((<span class="hljs-built_in">len</span>(ids), <span class="hljs-number">1</span>), dtype=<span class="hljs-built_in">bool</span>)
+                    <span class="hljs-keyword">yield</span> torch.<span class="hljs-title function_ invoke__">from_numpy</span>(x), torch.<span class="hljs-title function_ invoke__">from_numpy</span>(valid), torch.<span class="hljs-title function_ invoke__">from_numpy</span>(y[ids])</span></code></pre><aside id="notes-15" aria-label="代码解读"><div class="annotation" tabindex="0" role="note" aria-label="第 1–4 行解读" data-line="1"><p><span class="line-ref" aria-hidden="true">1–4</span>继承 <code>IterableDataset</code>，让数据集按需产出批次。在初始化时记住本次使用的集合及其喷注索引。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 5–9 行解读" data-line="5"><p><span class="line-ref" aria-hidden="true">5–9</span>将读盘块大小调成批量的整数倍。径迹模式下还要累加本集合的径迹数，定位每个喷注的首条径迹。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 10–12 行解读" data-line="10"><p><span class="line-ref" aria-hidden="true">10–12</span>每次迭代返回整个批次，所以长度按批次数计算。向上取整，最后一批即使没装满也会参与计算。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 13–15 行解读" data-line="13"><p><span class="line-ref" aria-hidden="true">13–15</span>保存当前训练轮次。只要种子和轮次都相同，下面生成的训练顺序就可以重复。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 16–18 行解读" data-line="16"><p><span class="line-ref" aria-hidden="true">16–18</span>读取当前加载进程的编号和总数。单进程时使用编号 0，一个进程负责全部数据块。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 19–22 行解读" data-line="19"><p><span class="line-ref" aria-hidden="true">19–22</span>先按种子和轮次打乱训练块，再让各进程按编号间隔取块。不同进程不会读到同一块样本。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 23–28 行解读" data-line="23"><p><span class="line-ref" aria-hidden="true">23–28</span>截断最后一个块的右边界。每块再按自己的起点生成独立随机顺序，验证和测试保持原序。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 29–33 行解读" data-line="29"><p><span class="line-ref" aria-hidden="true">29–33</span>迭代开始时记下轮次，随后各进程分别打开 H5 文件。一次只读当前集合的数据。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 34–39 行解读" data-line="34"><p><span class="line-ref" aria-hidden="true">34–39</span>把喷注区间换成径迹区间后连续读取。若每个喷注已经聚合成一行，直接按喷注位置切片即可。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 40–42 行解读" data-line="40"><p><span class="line-ref" aria-hidden="true">40–42</span>按网络批量截取块内的顺序表。<code>batch</code> 指向集合内部，<code>ids</code> 指向全体保留喷注，取标签时用后者。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 43–46 行解读" data-line="43"><p><span class="line-ref" aria-hidden="true">43–46</span>将全局径迹偏移量换成当前块内的位置，再为这一批补零。固定长度输入只需按行取值。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 47–48 行解读" data-line="47"><p><span class="line-ref" aria-hidden="true">47–48</span>统一返回输入、掩码和标签三个张量。<code>torch.from_numpy</code> 复用数组内存，避免额外的 CPU 拷贝。</p>
+</div></aside></div></section><section class="listing"><div class="tools"><span>Python</span><button class="copy">复制</button><button class="toggle" aria-expanded="true" aria-controls="notes-16">收起解读 −</button></div><div class="split" style="--groups:3"><div class="gutter" aria-hidden="true"><span class="nums" data-line="1">1
+2
+3
+4</span><span class="nums" data-line="5">5
+6
+7
+8</span><span class="nums" data-line="9">9
+10
+11</span></div><pre tabindex="0"><code><span class="chunk" data-line="1"><span class="hljs-keyword">def</span> <span class="hljs-title function_">loaders</span>(<span class="hljs-params">batch_size=<span class="hljs-number">2048</span>, workers=<span class="hljs-number">0</span></span>):
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">make</span>(<span class="hljs-params">name</span>):
+        <span class="hljs-comment"># 验证与测试使用单进程，确保预测与原始行号逐一对应</span>
+        n = workers <span class="hljs-keyword">if</span> name == <span class="hljs-string">&#x27;train&#x27;</span> <span class="hljs-keyword">else</span> <span class="hljs-number">0</span></span>
+<span class="chunk" data-line="5">        <span class="hljs-keyword">return</span> DataLoader(JetBatches(name, batch_size), batch_size=<span class="hljs-literal">None</span>,
+                          num_workers=n, persistent_workers=n &gt; <span class="hljs-number">0</span>,
+                          pin_memory=torch.<span class="hljs-property">cuda</span>.<span class="hljs-title function_ invoke__">is_available</span>(),
+                          generator=torch.<span class="hljs-title function_ invoke__">Generator</span>().<span class="hljs-title function_ invoke__">manual_seed</span>(SEED))</span>
+<span class="chunk" data-line="9">    <span class="hljs-keyword">return</span> make(<span class="hljs-string">&#x27;train&#x27;</span>), make(<span class="hljs-string">&#x27;val&#x27;</span>), make(<span class="hljs-string">&#x27;test&#x27;</span>)
+
+train_loader, val_loader, test_loader = loaders()</span></code></pre><aside id="notes-16" aria-label="代码解读"><div class="annotation" tabindex="0" role="note" aria-label="第 1–4 行解读" data-line="1"><p><span class="line-ref" aria-hidden="true">1–4</span>为三个集合分别创建加载器。训练可以启用多个进程预取，验证与测试保持顺序以对齐预测和标签。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 5–8 行解读" data-line="5"><p><span class="line-ref" aria-hidden="true">5–8</span>数据集已经划分好批次，因此加载器用 <code>batch_size=None</code>。使用 GPU 时锁页内存有助于传输数据。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 9–11 行解读" data-line="9"><p><span class="line-ref" aria-hidden="true">9–11</span>每次训练都重新创建这三个加载器，确保第一轮从相同的样本顺序开始。</p>
+</div></aside></div></section><section class="prose"><h2 id="part-6">3.3 搭建用于喷注标记的 Transformer</h2>
+<p>现在，我们有了一个形状为 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>×</mo><mi>T</mi><mo>×</mo><mn>21</mn></mrow><annotation encoding="application/x-tex">B\times T\times21</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.7667em;vertical-align:-0.0833em;"></span><span class="mord mathnormal" style="margin-right:0.0502em;">B</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:0.7667em;vertical-align:-0.0833em;"></span><span class="mord mathnormal" style="margin-right:0.1389em;">T</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:0.6444em;"></span><span class="mord">21</span></span></span></span> 的输入张量和一张 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>×</mo><mi>T</mi></mrow><annotation encoding="application/x-tex">B\times T</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.7667em;vertical-align:-0.0833em;"></span><span class="mord mathnormal" style="margin-right:0.0502em;">B</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:0.6833em;"></span><span class="mord mathnormal" style="margin-right:0.1389em;">T</span></span></span></span> 的掩码。把每条径迹的 21 个数送入同一个线性层，就能得到它的嵌入向量。这一步和第二章把每个词元转换成向量很相似。</p>
+<p>这次还需要位置嵌入吗？把第 1 条和第 3 条径迹的记录对调，喷注本身没有任何变化。我们已经在每一行里保留了方向和位移等物理信息，所以不再给径迹的行号添加位置嵌入。</p>
+<h3 id="part-7">怎样让注意力跳过空座位？</h3>
+<p>既然已经给空位填了零，为什么还要带上 <code>valid</code> 呢？暂且假设，某条径迹给一个空位打了 0 分。做 softmax 时，<span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>exp</mi><mo>⁡</mo><mo stretchy="false">(</mo><mn>0</mn><mo stretchy="false">)</mo><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">\exp(0)=1</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mop">exp</span><span class="mopen">(</span><span class="mord">0</span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:0.6444em;"></span><span class="mord">1</span></span></span></span>，这个空位依然会分到一部分权重。</p>
+<p>我们希望它分到的权重恰好为 0。回想一下第二章的注意力公式，只要在 softmax 之前把空位对应的分数设为负无穷，就有 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>exp</mi><mo>⁡</mo><mo stretchy="false">(</mo><mo>−</mo><mi mathvariant="normal">∞</mi><mo stretchy="false">)</mo><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">\exp(-\infty)=0</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mop">exp</span><span class="mopen">(</span><span class="mord">−</span><span class="mord">∞</span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:0.6444em;"></span><span class="mord">0</span></span></span></span>。下面的 <code>scaled_dot_product_attention</code> 会根据掩码替我们做这一步。这里 <code>True</code> 表示可以关注这个位置。</p>
+<p>上一章我们给每个头分别写了三个线性层。这次把 8 个头生成查询、键和值的操作合并到一个线性层 <code>qkv</code> 中。试着沿着 <code>forward</code> 里的 <code>view</code> 和 <code>permute</code> 看一遍，找出哪一维代表注意力头，哪一维代表径迹。后面的前馈网络和两次残差相加，仍然沿用第 2.4 节的写法。</p>
+</section><section class="listing"><div class="tools"><span>Python</span><button class="copy">复制</button><button class="toggle" aria-expanded="true" aria-controls="notes-17">收起解读 −</button></div><div class="split" style="--groups:5"><div class="gutter" aria-hidden="true"><span class="nums" data-line="1">1
+2
+3</span><span class="nums" data-line="4">4
+5
+6</span><span class="nums" data-line="7">7
+8
+9</span><span class="nums" data-line="10">10
+11
+12
+13</span><span class="nums" data-line="14">14
+15
+16</span></div><pre tabindex="0"><code><span class="chunk" data-line="1"><span class="hljs-keyword">class</span> <span class="hljs-title class_">MultiHeadAttention</span>(nn.<span class="hljs-property">Module</span>):
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self, config</span>):
+        <span class="hljs-built_in">super</span>().<span class="hljs-title function_ invoke__">__init__</span>()</span>
+<span class="chunk" data-line="4">        d = config.<span class="hljs-property">hidden_size</span>
+        <span class="hljs-variable language_">self</span>.<span class="hljs-property">heads</span> = config.<span class="hljs-property">num_attention_heads</span>
+        <span class="hljs-keyword">assert</span> d % <span class="hljs-variable language_">self</span>.<span class="hljs-property">heads</span> == <span class="hljs-number">0</span></span>
+<span class="chunk" data-line="7">        <span class="hljs-variable language_">self</span>.<span class="hljs-property">qkv</span> = nn.<span class="hljs-title function_ invoke__">Linear</span>(d, <span class="hljs-number">3</span> * d)
+        <span class="hljs-variable language_">self</span>.<span class="hljs-property">output_linear</span> = nn.<span class="hljs-title function_ invoke__">Linear</span>(d, d)
+</span>
+<span class="chunk" data-line="10">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">forward</span>(<span class="hljs-params">self, x, valid</span>):
+        b, n, d = x.<span class="hljs-property">shape</span>
+        qkv = <span class="hljs-variable language_">self</span>.<span class="hljs-title function_ invoke__">qkv</span>(x).<span class="hljs-title function_ invoke__">view</span>(b, n, <span class="hljs-number">3</span>, <span class="hljs-variable language_">self</span>.<span class="hljs-property">heads</span>, d // <span class="hljs-variable language_">self</span>.<span class="hljs-property">heads</span>)
+        q, k, v = qkv.<span class="hljs-title function_ invoke__">permute</span>(<span class="hljs-number">2</span>, <span class="hljs-number">0</span>, <span class="hljs-number">3</span>, <span class="hljs-number">1</span>, <span class="hljs-number">4</span>).<span class="hljs-title function_ invoke__">unbind</span>(<span class="hljs-number">0</span>)</span>
+<span class="chunk" data-line="14">        z = F.<span class="hljs-title function_ invoke__">scaled_dot_product_attention</span>(q, k, v, attn_mask=valid[:, <span class="hljs-literal">None</span>, <span class="hljs-literal">None</span>, :])
+        merged = z.<span class="hljs-title function_ invoke__">transpose</span>(<span class="hljs-number">1</span>, <span class="hljs-number">2</span>).<span class="hljs-title function_ invoke__">reshape</span>(b, n, d)
+        <span class="hljs-keyword">return</span> <span class="hljs-variable language_">self</span>.<span class="hljs-title function_ invoke__">output_linear</span>(merged)</span></code></pre><aside id="notes-17" aria-label="代码解读"><div class="annotation" tabindex="0" role="note" aria-label="第 1–3 行解读" data-line="1"><p><span class="line-ref" aria-hidden="true">1–3</span>把注意力写成一个模块。调用父类的初始化方法后，PyTorch 就能追踪下面定义的子层和参数。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 4–6 行解读" data-line="4"><p><span class="line-ref" aria-hidden="true">4–6</span>总宽度 <code>d</code> 均分给 8 个头，每头有 <code>d // 8</code> 个通道。断言用来检查维度能否整除。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 7–9 行解读" data-line="7"><p><span class="line-ref" aria-hidden="true">7–9</span>用一次线性变换同时生成 Q、K、V，输出宽度为 <code>3 * d</code>。第二个线性层负责混合各头的结果。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 10–13 行解读" data-line="10"><p><span class="line-ref" aria-hidden="true">10–13</span>先取批量、径迹数和通道数。用 <code>view</code> 拆开最后一维，再挪轴、拆出 Q、K、V 各自的四维张量。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 14–16 行解读" data-line="14"><p><span class="line-ref" aria-hidden="true">14–16</span>掩码扩成 <code>[b, 1, 1, n]</code>，各头和各查询共享同一组有效键。合并各头后再做输出投影。</p>
+</div></aside></div></section><section class="listing"><div class="tools"><span>Python</span><button class="copy">复制</button><button class="toggle" aria-expanded="true" aria-controls="notes-18">收起解读 −</button></div><div class="split" style="--groups:3"><div class="gutter" aria-hidden="true"><span class="nums" data-line="1">1
+2
+3</span><span class="nums" data-line="4">4
+5
+6
+7
+8</span><span class="nums" data-line="9">9
+10
+11
+12
+13
+14</span></div><pre tabindex="0"><code><span class="chunk" data-line="1"><span class="hljs-keyword">class</span> <span class="hljs-title class_">FeedForward</span>(nn.<span class="hljs-property">Module</span>):
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self, config</span>):
+        <span class="hljs-built_in">super</span>().<span class="hljs-title function_ invoke__">__init__</span>()</span>
+<span class="chunk" data-line="4">        <span class="hljs-variable language_">self</span>.<span class="hljs-property">linear_1</span> = nn.<span class="hljs-title function_ invoke__">Linear</span>(config.<span class="hljs-property">hidden_size</span>, config.<span class="hljs-property">intermediate_size</span>)
+        <span class="hljs-variable language_">self</span>.<span class="hljs-property">linear_2</span> = nn.<span class="hljs-title function_ invoke__">Linear</span>(config.<span class="hljs-property">intermediate_size</span>, config.<span class="hljs-property">hidden_size</span>)
+        <span class="hljs-variable language_">self</span>.<span class="hljs-property">gelu</span> = nn.<span class="hljs-title function_ invoke__">GELU</span>()
+        <span class="hljs-variable language_">self</span>.<span class="hljs-property">dropout</span> = nn.<span class="hljs-title function_ invoke__">Dropout</span>(config.<span class="hljs-property">hidden_dropout_prob</span>)
+</span>
+<span class="chunk" data-line="9">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">forward</span>(<span class="hljs-params">self, x</span>):
+        x = <span class="hljs-variable language_">self</span>.<span class="hljs-title function_ invoke__">linear_1</span>(x)
+        x = <span class="hljs-variable language_">self</span>.<span class="hljs-title function_ invoke__">gelu</span>(x)
+        x = <span class="hljs-variable language_">self</span>.<span class="hljs-title function_ invoke__">linear_2</span>(x)
+        x = <span class="hljs-variable language_">self</span>.<span class="hljs-title function_ invoke__">dropout</span>(x)
+        <span class="hljs-keyword">return</span> x</span></code></pre><aside id="notes-18" aria-label="代码解读"><div class="annotation" tabindex="0" role="note" aria-label="第 1–3 行解读" data-line="1"><p><span class="line-ref" aria-hidden="true">1–3</span>前馈网络对每条径迹单独做相同的运算。两层线性变换的权重在所有径迹之间共享。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 4–8 行解读" data-line="4"><p><span class="line-ref" aria-hidden="true">4–8</span>第一层增加通道数，第二层恢复原宽度。GELU 提供非线性，Dropout 在训练时随机置零部分输出。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 9–14 行解读" data-line="9"><p><span class="line-ref" aria-hidden="true">9–14</span>前向传播按这里的顺序执行。输入与输出的形状一致，方便外层编码器把结果加回原始输入。</p>
+</div></aside></div></section><section class="listing"><div class="tools"><span>Python</span><button class="copy">复制</button><button class="toggle" aria-expanded="true" aria-controls="notes-19">收起解读 −</button></div><div class="split" style="--groups:3"><div class="gutter" aria-hidden="true"><span class="nums" data-line="1">1
+2
+3</span><span class="nums" data-line="4">4
+5
+6
+7
+8</span><span class="nums" data-line="9">9
+10
+11</span></div><pre tabindex="0"><code><span class="chunk" data-line="1"><span class="hljs-keyword">class</span> <span class="hljs-title class_">TransformerEncoderLayer</span>(nn.<span class="hljs-property">Module</span>):
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self, config</span>):
+        <span class="hljs-built_in">super</span>().<span class="hljs-title function_ invoke__">__init__</span>()</span>
+<span class="chunk" data-line="4">        <span class="hljs-variable language_">self</span>.<span class="hljs-property">layer_norm_1</span> = nn.<span class="hljs-title function_ invoke__">LayerNorm</span>(config.<span class="hljs-property">hidden_size</span>)
+        <span class="hljs-variable language_">self</span>.<span class="hljs-property">layer_norm_2</span> = nn.<span class="hljs-title function_ invoke__">LayerNorm</span>(config.<span class="hljs-property">hidden_size</span>)
+        <span class="hljs-variable language_">self</span>.<span class="hljs-property">attention</span> = MultiHeadAttention(config)
+        <span class="hljs-variable language_">self</span>.<span class="hljs-property">feed_forward</span> = FeedForward(config)
+</span>
+<span class="chunk" data-line="9">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">forward</span>(<span class="hljs-params">self, x, valid</span>):
+        x = x + <span class="hljs-variable language_">self</span>.<span class="hljs-title function_ invoke__">attention</span>(<span class="hljs-variable language_">self</span>.<span class="hljs-title function_ invoke__">layer_norm_1</span>(x), valid)
+        <span class="hljs-keyword">return</span> x + <span class="hljs-variable language_">self</span>.<span class="hljs-title function_ invoke__">feed_forward</span>(<span class="hljs-variable language_">self</span>.<span class="hljs-title function_ invoke__">layer_norm_2</span>(x))</span></code></pre><aside id="notes-19" aria-label="代码解读"><div class="annotation" tabindex="0" role="note" aria-label="第 1–3 行解读" data-line="1"><p><span class="line-ref" aria-hidden="true">1–3</span>一层编码器由注意力和前馈网络组成。构造时传入同一份配置，使两条分支的通道数一致。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 4–8 行解读" data-line="4"><p><span class="line-ref" aria-hidden="true">4–8</span>两个 <code>LayerNorm</code> 各有一组可学习参数。归一化沿通道维进行，每条径迹单独计算均值和方差。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 9–11 行解读" data-line="9"><p><span class="line-ref" aria-hidden="true">9–11</span>两个子层都先归一化，再把分支输出加回输入。注意力在径迹之间交换信息，前馈网络在每条径迹内变换特征。</p>
+</div></aside></div></section><section class="prose"><h3 id="part-8">怎样把多条径迹合成一个喷注向量？</h3>
+<p>开篇的 11 条径迹经过一层编码器，还剩下多少行？即使接连经过 6 层，答案也仍然是 11 行。可是我们只需要给整个喷注做一次分类。</p>
+<p>我们直接沿用第 2.5 节的<strong>全局注意力池化</strong>（global attention pooling）。这次，每个 token 对应一条径迹。<code>GlobalAttentionPooling</code> 先给每条径迹打分，再在同一个喷注的有效径迹之间做 softmax，最后按得到的权重把 11 个向量加起来。</p>
+<p>前面已经用过自注意力了，这次的注意力有什么不同？看一看权重的数目就很清楚了。</p>
+<ul>
+<li><strong>自注意力</strong>中，每条径迹都要从其他径迹和自身获取信息。对这 11 条径迹，每个头有一张 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>11</mn><mo>×</mo><mn>11</mn></mrow><annotation encoding="application/x-tex">11\times11</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">11</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:0.6444em;"></span><span class="mord">11</span></span></span></span> 的权重矩阵，每一行都加起来等于 1。</li>
+<li><strong>注意力池化</strong>中，整个喷注只需要一组权重。11 个权重加起来等于 1，加权求和后就只剩一个向量了。</li>
+</ul>
+<blockquote>
+<p>为什么池化时还要再用一次掩码？前面只让其他径迹在收集信息时跳过空座位。空座位自己仍然可以发出查询，经过线性层和注意力计算后，对应的向量未必还是零。汇总时也得把这些位置排除掉。</p>
+</blockquote>
+</section><section class="listing"><div class="tools"><span>Python</span><button class="copy">复制</button><button class="toggle" aria-expanded="true" aria-controls="notes-20">收起解读 −</button></div><div class="split" style="--groups:3"><div class="gutter" aria-hidden="true"><span class="nums" data-line="1">1
+2
+3
+4
+5</span><span class="nums" data-line="6">6
+7
+8
+9</span><span class="nums" data-line="10">10
+11
+12</span></div><pre tabindex="0"><code><span class="chunk" data-line="1"><span class="hljs-keyword">class</span> <span class="hljs-title class_">GlobalAttentionPooling</span>(nn.<span class="hljs-property">Module</span>):
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self, d</span>):
+        <span class="hljs-built_in">super</span>().<span class="hljs-title function_ invoke__">__init__</span>()
+        <span class="hljs-variable language_">self</span>.<span class="hljs-property">score</span> = nn.<span class="hljs-title function_ invoke__">Linear</span>(d, <span class="hljs-number">1</span>)
+</span>
+<span class="chunk" data-line="6">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">weights</span>(<span class="hljs-params">self, x, valid</span>):
+        scores = <span class="hljs-variable language_">self</span>.<span class="hljs-title function_ invoke__">score</span>(x).<span class="hljs-title function_ invoke__">squeeze</span>(-<span class="hljs-number">1</span>)
+        <span class="hljs-keyword">return</span> F.<span class="hljs-title function_ invoke__">softmax</span>(scores.<span class="hljs-title function_ invoke__">masked_fill</span>(~valid, -torch.<span class="hljs-property">inf</span>), dim=<span class="hljs-number">1</span>)
+</span>
+<span class="chunk" data-line="10">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">forward</span>(<span class="hljs-params">self, x, valid</span>):
+        w = <span class="hljs-variable language_">self</span>.<span class="hljs-title function_ invoke__">weights</span>(x, valid)
+        <span class="hljs-keyword">return</span> (w.<span class="hljs-title function_ invoke__">unsqueeze</span>(-<span class="hljs-number">1</span>) * x).<span class="hljs-title function_ invoke__">sum</span>(dim=<span class="hljs-number">1</span>)</span></code></pre><aside id="notes-20" aria-label="代码解读"><div class="annotation" tabindex="0" role="note" aria-label="第 1–5 行解读" data-line="1"><p><span class="line-ref" aria-hidden="true">1–5</span>要把多条径迹汇总为一个喷注，先用同一个线性层将每条径迹的 d 个通道压成一个分数。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 6–9 行解读" data-line="6"><p><span class="line-ref" aria-hidden="true">6–9</span>去掉末尾大小为 1 的维度，把填充位置设为负无穷。沿径迹维做 softmax，有效权重加起来等于 1。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 10–12 行解读" data-line="10"><p><span class="line-ref" aria-hidden="true">10–12</span>给权重补回最后一个轴，利用广播把同一权重乘到该径迹的所有通道上。沿径迹维求和，得到每个喷注的向量。</p>
+</div></aside></div></section><section class="listing"><div class="tools"><span>Python</span><button class="copy">复制</button><button class="toggle" aria-expanded="true" aria-controls="notes-21">收起解读 −</button></div><div class="split" style="--groups:4"><div class="gutter" aria-hidden="true"><span class="nums" data-line="1">1
+2
+3
+4</span><span class="nums" data-line="5">5
+6
+7</span><span class="nums" data-line="8">8
+9
+10</span><span class="nums" data-line="11">11
+12
+13
+14
+15</span></div><pre tabindex="0"><code><span class="chunk" data-line="1"><span class="hljs-keyword">class</span> <span class="hljs-title class_">JetTransformer</span>(nn.<span class="hljs-property">Module</span>):
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self, config, block=TransformerEncoderLayer</span>):
+        <span class="hljs-built_in">super</span>().<span class="hljs-title function_ invoke__">__init__</span>()
+        d = config.<span class="hljs-property">hidden_size</span></span>
+<span class="chunk" data-line="5">        <span class="hljs-variable language_">self</span>.<span class="hljs-property">project</span> = nn.<span class="hljs-title function_ invoke__">Linear</span>(<span class="hljs-number">21</span>, d)
+        <span class="hljs-variable language_">self</span>.<span class="hljs-property">layers</span> = nn.<span class="hljs-title function_ invoke__">ModuleList</span>([block(config) <span class="hljs-keyword">for</span> _ <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(config.<span class="hljs-property">num_hidden_layers</span>)])
+        <span class="hljs-variable language_">self</span>.<span class="hljs-property">norm</span> = nn.<span class="hljs-title function_ invoke__">LayerNorm</span>(d)</span>
+<span class="chunk" data-line="8">        <span class="hljs-variable language_">self</span>.<span class="hljs-property">pool</span> = GlobalAttentionPooling(d)
+        <span class="hljs-variable language_">self</span>.<span class="hljs-property">classifier</span> = nn.<span class="hljs-title function_ invoke__">Linear</span>(d, <span class="hljs-number">3</span>)
+</span>
+<span class="chunk" data-line="11">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">forward</span>(<span class="hljs-params">self, x, valid</span>):
+        x = <span class="hljs-variable language_">self</span>.<span class="hljs-title function_ invoke__">project</span>(x)
+        <span class="hljs-keyword">for</span> layer <span class="hljs-keyword">in</span> <span class="hljs-variable language_">self</span>.<span class="hljs-property">layers</span>:
+            x = layer(x, valid)
+        <span class="hljs-keyword">return</span> <span class="hljs-variable language_">self</span>.<span class="hljs-title function_ invoke__">classifier</span>(<span class="hljs-variable language_">self</span>.<span class="hljs-title function_ invoke__">pool</span>(<span class="hljs-variable language_">self</span>.<span class="hljs-title function_ invoke__">norm</span>(x), valid))</span></code></pre><aside id="notes-21" aria-label="代码解读"><div class="annotation" tabindex="0" role="note" aria-label="第 1–4 行解读" data-line="1"><p><span class="line-ref" aria-hidden="true">1–4</span>参数 <code>block</code> 接收一个编码器类，默认使用刚写好的实现。稍后传入另一个类，就能替换整个编码器堆栈。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 5–7 行解读" data-line="5"><p><span class="line-ref" aria-hidden="true">5–7</span>每条径迹的 21 个输入先投影到宽度 d。每次调用 <code>block(config)</code> 都会新建一层，参数彼此独立。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 8–10 行解读" data-line="8"><p><span class="line-ref" aria-hidden="true">8–10</span>池化把每个喷注的多条径迹压成一个 d 维向量，分类器再把它映射为三个类别分数。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 11–15 行解读" data-line="11"><p><span class="line-ref" aria-hidden="true">11–15</span>每层接收前一层的输出和同一份有效掩码。最后依次归一化、池化、分类，得到形状为 <code>[批量, 3]</code> 的张量。</p>
+</div></aside></div></section><section class="prose"><p>我们先看看训练好的模型是怎样处理开篇那个喷注的。下面的交互图记录了本章手写的六层 Transformer 对这个喷注的一次完整前向计算。</p>
+<p><a href="assets/vis/flow.html" target="_blank" rel="noopener">沿着一条径迹查看完整张量 ↗</a></p>
+<blockquote>
+<p>先从「输入」走到「投影」。原来的 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>11</mn><mo>×</mo><mn>21</mn></mrow><annotation encoding="application/x-tex">11\times21</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">11</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:0.6444em;"></span><span class="mord">21</span></span></span></span> 变成了 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>11</mn><mo>×</mo><mn>256</mn></mrow><annotation encoding="application/x-tex">11\times256</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">11</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:0.6444em;"></span><span class="mord">256</span></span></span></span>，每一行仍然对应同一条径迹。点开任意一层编码器，找到「注意力」，选定一行，再换几个头，比较这条径迹从其他径迹获取信息时所用的权重。</p>
+<p>接着看「池化权重」，和刚才的注意力矩阵比较一下。经过「汇聚」，11 行合成了一个 256 维向量。「分类」再给出 b、c 和 light 三个分数。图里只展开了 11 条有效径迹，在「掩码」中还能看到原始记录预留的 40 个位置。</p>
+</blockquote>
+</section><div class="interact"><iframe title="flow 交互实验" src="assets/vis/flow.html" height="805"></iframe><a href="assets/vis/flow.html" target="_blank">单独打开 ↗</a></div><section class="prose"><p>先别急着关掉这张图。第 1 条和第 3 条径迹分别有一项显著度最大，它们的池化权重也最大吗？在「汇聚与分类」中查看这 11 个权重，会发现第 1 条约为 0.156，第 3 条约为 0.152，最大的是第 4 条，约为 0.158。池化层打分时用的已经是经过 6 轮交流的径迹向量了。</p>
+<h2 id="part-9">3.4 训练并评估 Transformer 模型</h2>
+<p>现在我们来训练刚才看到的模型。对照交互图，先把代码里的几个数字认出来。</p>
+<p>每条径迹投影后有 256 个特征。每层有 8 个注意力头，所以一个头处理 32 维的查询、键和值。前馈网络先把 256 维扩展到 512 维，再变回 256 维，训练时在输出端以 0.1 的概率做随机失活（dropout）。</p>
+<p>我们把这样的编码器层叠起来，一共 <strong>6 层</strong>。每层各自学习一套参数，整个模型共有 <strong>3,169,796 个可训练参数</strong>。</p>
+</section><section class="listing"><div class="tools"><span>Python</span><button class="copy">复制</button><button class="toggle" aria-expanded="true" aria-controls="notes-22">收起解读 −</button></div><div class="split" style="--groups:1"><div class="gutter" aria-hidden="true"><span class="nums" data-line="1">1
+2
+3
+4</span></div><pre tabindex="0"><code><span class="chunk" data-line="1">config = SimpleNamespace(
+    hidden_size=<span class="hljs-number">256</span>, num_attention_heads=<span class="hljs-number">8</span>, intermediate_size=<span class="hljs-number">512</span>,
+    num_hidden_layers=<span class="hljs-number">6</span>, hidden_dropout_prob=<span class="hljs-number">0.1</span>
+)</span></code></pre><aside id="notes-22" aria-label="代码解读"><div class="annotation" tabindex="0" role="note" aria-label="第 1–4 行解读" data-line="1"><p><span class="line-ref" aria-hidden="true">1–4</span>这里的 6 决定编码器层数，8 决定每层的注意力头数。每个头有 256 ÷ 8 = 32 个通道。后面换用 PyTorch 内置模块时，仍会使用这份配置。</p>
+</div></aside></div></section><section class="prose"><h3 id="part-10">用 PyTorch Lightning 训练模型</h3>
+<p>回头看一下训练集里的类别计数。c 喷注只有 296,338 个，轻味喷注却有 1,681,629 个。如果每个喷注在损失里占相同的权重，数量多的类别就有更多机会影响参数的更新。</p>
+<p>我们沿用第 1.4 节的加权交叉熵，让每个样本的权重和它所属类别的样本数成反比。这样，一个 c 喷注的权重大约是一个轻味喷注的 5.7 倍，三类喷注各自的总权重相同。计算准确率时，每个喷注仍然只算一次。</p>
+</section><section class="listing"><div class="tools"><span>Python</span><button class="copy">复制</button><button class="toggle" aria-expanded="true" aria-controls="notes-23">收起解读 −</button></div><div class="split" style="--groups:8"><div class="gutter" aria-hidden="true"><span class="nums" data-line="1">1
+2
+3
+4</span><span class="nums" data-line="5">5
+6
+7
+8</span><span class="nums" data-line="9">9
+10
+11</span><span class="nums" data-line="12">12
+13
+14
+15</span><span class="nums" data-line="16">16
+17
+18
+19
+20</span><span class="nums" data-line="21">21
+22
+23
+24
+25
+26</span><span class="nums" data-line="27">27
+28
+29
+30</span><span class="nums" data-line="31">31
+32</span></div><pre tabindex="0"><code><span class="chunk" data-line="1"><span class="hljs-keyword">class</span> <span class="hljs-title class_">Tagger</span>(pl.<span class="hljs-property">LightningModule</span>):
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self, net, lr</span>):
+        <span class="hljs-built_in">super</span>().<span class="hljs-title function_ invoke__">__init__</span>()
+        <span class="hljs-variable language_">self</span>.<span class="hljs-property">net</span>, <span class="hljs-variable language_">self</span>.<span class="hljs-property">lr</span> = net, lr</span>
+<span class="chunk" data-line="5">        counts = np.<span class="hljs-title function_ invoke__">bincount</span>(y[train])
+        weights = <span class="hljs-built_in">len</span>(train) / (<span class="hljs-number">3</span> * counts)
+        <span class="hljs-variable language_">self</span>.<span class="hljs-title function_ invoke__">register_buffer</span>(<span class="hljs-string">&#x27;weights&#x27;</span>, torch.<span class="hljs-title function_ invoke__">tensor</span>(weights, dtype=torch.<span class="hljs-property">float32</span>))
+</span>
+<span class="chunk" data-line="9">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">forward</span>(<span class="hljs-params">self, x, valid</span>):
+        <span class="hljs-keyword">return</span> <span class="hljs-variable language_">self</span>.<span class="hljs-title function_ invoke__">net</span>(x, valid)
+</span>
+<span class="chunk" data-line="12">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">step</span>(<span class="hljs-params">self, batch, stage</span>):
+        x, valid, labels = batch
+        logits = <span class="hljs-variable language_">self</span>(x, valid)
+        loss = F.<span class="hljs-title function_ invoke__">cross_entropy</span>(logits, labels, weight=<span class="hljs-variable language_">self</span>.<span class="hljs-property">weights</span>, reduction=<span class="hljs-string">&#x27;none&#x27;</span>).<span class="hljs-title function_ invoke__">mean</span>()</span>
+<span class="chunk" data-line="16">        acc = (logits.<span class="hljs-title function_ invoke__">argmax</span>(<span class="hljs-number">1</span>) == labels).<span class="hljs-title function_ invoke__">float</span>().<span class="hljs-title function_ invoke__">mean</span>()
+        <span class="hljs-variable language_">self</span>.<span class="hljs-title function_ invoke__">log</span>(stage + <span class="hljs-string">&#x27;_loss&#x27;</span>, loss, on_step=<span class="hljs-literal">False</span>, on_epoch=<span class="hljs-literal">True</span>)
+        <span class="hljs-variable language_">self</span>.<span class="hljs-title function_ invoke__">log</span>(stage + <span class="hljs-string">&#x27;_acc&#x27;</span>, acc, on_step=<span class="hljs-literal">False</span>, on_epoch=<span class="hljs-literal">True</span>)
+        <span class="hljs-keyword">return</span> loss
+</span>
+<span class="chunk" data-line="21">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">training_step</span>(<span class="hljs-params">self, batch, batch_idx</span>):
+        <span class="hljs-keyword">return</span> <span class="hljs-variable language_">self</span>.<span class="hljs-title function_ invoke__">step</span>(batch, <span class="hljs-string">&#x27;train&#x27;</span>)
+
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">validation_step</span>(<span class="hljs-params">self, batch, batch_idx</span>):
+        <span class="hljs-variable language_">self</span>.<span class="hljs-title function_ invoke__">step</span>(batch, <span class="hljs-string">&#x27;val&#x27;</span>)
+</span>
+<span class="chunk" data-line="27">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">predict_step</span>(<span class="hljs-params">self, batch, batch_idx</span>):
+        x, valid, _ = batch
+        <span class="hljs-keyword">return</span> <span class="hljs-variable language_">self</span>(x, valid).<span class="hljs-title function_ invoke__">float</span>().<span class="hljs-title function_ invoke__">softmax</span>(dim=<span class="hljs-number">1</span>)
+</span>
+<span class="chunk" data-line="31">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">configure_optimizers</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-keyword">return</span> torch.<span class="hljs-property">optim</span>.<span class="hljs-title function_ invoke__">Adam</span>(<span class="hljs-variable language_">self</span>.<span class="hljs-title function_ invoke__">parameters</span>(), lr=<span class="hljs-variable language_">self</span>.<span class="hljs-property">lr</span>)</span></code></pre><aside id="notes-23" aria-label="代码解读"><div class="annotation" tabindex="0" role="note" aria-label="第 1–4 行解读" data-line="1"><p><span class="line-ref" aria-hidden="true">1–4</span>把分类网络和学习率放进 Lightning 模块。下方的训练、验证和预测步骤可以复用于两种网络。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 5–8 行解读" data-line="5"><p><span class="line-ref" aria-hidden="true">5–8</span>根据训练集频数给少数类更高权重。用 <code>register_buffer</code> 让权重随模型换设备，但不参与梯度更新。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 9–11 行解读" data-line="9"><p><span class="line-ref" aria-hidden="true">9–11</span>让模块把输入和掩码交给内部网络。调用 <code>self(x, valid)</code> 时，PyTorch 会自动进入这个方法。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 12–15 行解读" data-line="12"><p><span class="line-ref" aria-hidden="true">12–15</span>从一个批次取出输入、掩码和真实标签。交叉熵直接接收原始分数，逐样本乘类别权重后再求平均。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 16–20 行解读" data-line="16"><p><span class="line-ref" aria-hidden="true">16–20</span>用最高分对应的类别计算未加权准确率。记录损失与准确率时，Lightning 按批量大小汇总整轮结果。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 21–26 行解读" data-line="21"><p><span class="line-ref" aria-hidden="true">21–26</span>训练步骤返回损失，Lightning 据此反向传播并更新参数。验证步骤复用同一段计算，只记录指标。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 27–30 行解读" data-line="27"><p><span class="line-ref" aria-hidden="true">27–30</span>预测时忽略真实标签。先将原始分数转为单精度，再沿类别维做 softmax，每行三个值的和为 1。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 31–32 行解读" data-line="31"><p><span class="line-ref" aria-hidden="true">31–32</span>把所有可训练参数交给 Adam。它会根据每个参数过去的梯度调整步长，初始学习率由外部指定。</p>
+</div></aside></div></section><section class="prose"><p>和第一章一样，我们用 Adam 更新参数，学习率设为 0.0003。每轮结束后，让模型在同一批验证喷注上计算加权交叉熵。如果这一次的验证损失比之前都低，就把当前参数保存下来。训练完 10 轮，再恢复验证损失最低的那一轮的参数。</p>
+<p>下面的 <code>History</code> 负责记录每一轮的结果。读到 <code>copy.deepcopy</code> 时可以想一想，如果接下来还要更新模型参数，为什么这里要单独保留一份副本？</p>
+</section><section class="listing"><div class="tools"><span>Python</span><button class="copy">复制</button><button class="toggle" aria-expanded="true" aria-controls="notes-24">收起解读 −</button></div><div class="split" style="--groups:10"><div class="gutter" aria-hidden="true"><span class="nums" data-line="1">1
+2
+3
+4</span><span class="nums" data-line="5">5
+6
+7
+8</span><span class="nums" data-line="9">9
+10
+11</span><span class="nums" data-line="12">12
+13
+14</span><span class="nums" data-line="15">15
+16
+17
+18</span><span class="nums" data-line="19">19
+20
+21
+22
+23</span><span class="nums" data-line="24">24
+25
+26
+27</span><span class="nums" data-line="28">28
+29
+30</span><span class="nums" data-line="31">31
+32
+33</span><span class="nums" data-line="34">34
+35
+36
+37</span></div><pre tabindex="0"><code><span class="chunk" data-line="1"><span class="hljs-keyword">class</span> <span class="hljs-title class_">History</span>(pl.<span class="hljs-property">Callback</span>):
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.<span class="hljs-property">rows</span>, <span class="hljs-variable language_">self</span>.<span class="hljs-property">best</span> = [], <span class="hljs-built_in">float</span>(<span class="hljs-string">&#x27;inf&#x27;</span>)
+</span>
+<span class="chunk" data-line="5">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">on_train_epoch_start</span>(<span class="hljs-params">self, trainer, model</span>):
+        <span class="hljs-variable language_">self</span>.<span class="hljs-property">start</span> = time.<span class="hljs-title function_ invoke__">perf_counter</span>()
+        trainer.<span class="hljs-property">train_dataloader</span>.<span class="hljs-property">dataset</span>.<span class="hljs-title function_ invoke__">set_epoch</span>(trainer.<span class="hljs-property">current_epoch</span>)
+</span>
+<span class="chunk" data-line="9">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">on_train_epoch_end</span>(<span class="hljs-params">self, trainer, model</span>):
+        row = {k: <span class="hljs-built_in">float</span>(v) <span class="hljs-keyword">for</span> k, v <span class="hljs-keyword">in</span> trainer.<span class="hljs-property">callback_metrics</span>.<span class="hljs-title function_ invoke__">items</span>()}
+        row[<span class="hljs-string">&#x27;seconds&#x27;</span>] = time.<span class="hljs-title function_ invoke__">perf_counter</span>() - <span class="hljs-variable language_">self</span>.<span class="hljs-property">start</span></span>
+<span class="chunk" data-line="12">        <span class="hljs-built_in">print</span>(<span class="hljs-string">f&quot;Epoch <span class="hljs-subst">{trainer.current_epoch+<span class="hljs-number">1</span>:2d}</span>   train <span class="hljs-subst">{row[<span class="hljs-string">&#x27;train_loss&#x27;</span>]:<span class="hljs-number">.5</span>f}</span>&quot;</span>
+              <span class="hljs-string">f&quot;   val <span class="hljs-subst">{row[<span class="hljs-string">&#x27;val_loss&#x27;</span>]:<span class="hljs-number">.5</span>f}</span>   <span class="hljs-subst">{row[<span class="hljs-string">&#x27;seconds&#x27;</span>]:<span class="hljs-number">.1</span>f}</span> s&quot;</span>)
+        <span class="hljs-variable language_">self</span>.<span class="hljs-property">rows</span>.<span class="hljs-title function_ invoke__">append</span>(row)</span>
+<span class="chunk" data-line="15">        <span class="hljs-keyword">if</span> row[<span class="hljs-string">&#x27;val_loss&#x27;</span>] &lt; <span class="hljs-variable language_">self</span>.<span class="hljs-property">best</span>:
+            <span class="hljs-variable language_">self</span>.<span class="hljs-property">best</span> = row[<span class="hljs-string">&#x27;val_loss&#x27;</span>]
+            <span class="hljs-variable language_">self</span>.<span class="hljs-property">state</span> = copy.<span class="hljs-title function_ invoke__">deepcopy</span>(model.<span class="hljs-title function_ invoke__">state_dict</span>())
+</span>
+<span class="chunk" data-line="19"><span class="hljs-keyword">def</span> <span class="hljs-title function_">fit</span>(<span class="hljs-params">net, name, lr</span>):
+    train_loader, val_loader, _ = loaders(batch_size=<span class="hljs-number">2048</span>)
+    use_bf16 = mode == <span class="hljs-string">&#x27;track&#x27;</span> <span class="hljs-keyword">and</span> torch.<span class="hljs-property">cuda</span>.<span class="hljs-title function_ invoke__">is_available</span>() <span class="hljs-keyword">and</span> torch.<span class="hljs-property">cuda</span>.<span class="hljs-title function_ invoke__">is_bf16_supported</span>()
+    history = History()
+    model = Tagger(net, lr)</span>
+<span class="chunk" data-line="24">    trainer = pl.<span class="hljs-title function_ invoke__">Trainer</span>(
+        accelerator=<span class="hljs-string">&#x27;auto&#x27;</span>, devices=<span class="hljs-number">1</span>, max_epochs=<span class="hljs-number">10</span>,
+        precision=<span class="hljs-string">&#x27;bf16-mixed&#x27;</span> <span class="hljs-keyword">if</span> use_bf16 <span class="hljs-keyword">else</span> <span class="hljs-string">&#x27;32-true&#x27;</span>,
+        logger=TensorBoardLogger(<span class="hljs-string">&#x27;tb_logs&#x27;</span>, name=name),</span>
+<span class="chunk" data-line="28">        callbacks=[history], enable_checkpointing=<span class="hljs-literal">False</span>,
+        enable_progress_bar=<span class="hljs-literal">False</span>, enable_model_summary=<span class="hljs-literal">False</span>)
+    start = time.<span class="hljs-title function_ invoke__">perf_counter</span>()</span>
+<span class="chunk" data-line="31">    trainer.<span class="hljs-title function_ invoke__">fit</span>(model, train_loader, val_loader)
+    model.<span class="hljs-title function_ invoke__">load_state_dict</span>(history.<span class="hljs-property">state</span>)
+    frame = pd.<span class="hljs-title function_ invoke__">DataFrame</span>(history.<span class="hljs-property">rows</span>, index=<span class="hljs-built_in">range</span>(<span class="hljs-number">1</span>, <span class="hljs-number">11</span>))</span>
+<span class="chunk" data-line="34">    <span class="hljs-built_in">print</span>(name, <span class="hljs-built_in">sum</span>(p.<span class="hljs-title function_ invoke__">numel</span>() <span class="hljs-keyword">for</span> p <span class="hljs-keyword">in</span> net.<span class="hljs-title function_ invoke__">parameters</span>()), <span class="hljs-string">&#x27;parameters&#x27;</span>,
+          <span class="hljs-built_in">round</span>(time.<span class="hljs-title function_ invoke__">perf_counter</span>()-start, <span class="hljs-number">1</span>), <span class="hljs-string">&#x27;s&#x27;</span>)
+    <span class="hljs-built_in">print</span>(<span class="hljs-string">&#x27;最佳轮次&#x27;</span>, frame.<span class="hljs-property">val_loss</span>.<span class="hljs-title function_ invoke__">idxmin</span>(), <span class="hljs-string">&#x27;验证损失&#x27;</span>, <span class="hljs-built_in">round</span>(history.<span class="hljs-property">best</span>, <span class="hljs-number">4</span>))
+    <span class="hljs-keyword">return</span> trainer, model, frame</span></code></pre><aside id="notes-24" aria-label="代码解读"><div class="annotation" tabindex="0" role="note" aria-label="第 1–4 行解读" data-line="1"><p><span class="line-ref" aria-hidden="true">1–4</span>回调可以在训练的指定时刻执行额外操作。先建一个空列表存每轮结果，把最佳验证损失初始化为正无穷。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 5–8 行解读" data-line="5"><p><span class="line-ref" aria-hidden="true">5–8</span>每轮开始时记录时间，把当前轮号传给训练集，用它控制这一轮的数据打乱顺序。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 9–11 行解读" data-line="9"><p><span class="line-ref" aria-hidden="true">9–11</span>每轮结束后，从 Lightning 取出汇总指标并转成普通数字。再用当前时间减去开始时间，得到本轮耗时。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 12–14 行解读" data-line="12"><p><span class="line-ref" aria-hidden="true">12–14</span>显示的轮次从 1 开始。屏幕只打印两种损失和耗时，列表里还保留了训练与验证准确率。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 15–18 行解读" data-line="15"><p><span class="line-ref" aria-hidden="true">15–18</span>验证损失一旦下降，就深拷贝当时的参数和缓冲区。这样后续训练不会覆盖已保存的最佳状态。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 19–23 行解读" data-line="19"><p><span class="line-ref" aria-hidden="true">19–23</span>每次训练重建训练和验证加载器。径迹模型在支持的 GPU 上使用 BF16 混合精度，其余情况用单精度。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 24–27 行解读" data-line="24"><p><span class="line-ref" aria-hidden="true">24–27</span>让 Lightning 自动选择一台设备，跑满 10 轮。每次运行的指标按模型名称写入独立的 TensorBoard 目录。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 28–30 行解读" data-line="28"><p><span class="line-ref" aria-hidden="true">28–30</span>把记录历史的回调交给训练器。关闭默认的磁盘检查点和进度条，保留上面定义的逐轮输出。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 31–33 行解读" data-line="31"><p><span class="line-ref" aria-hidden="true">31–33</span>训练完成后恢复验证损失最低时的权重。表格中的 10 行仍完整保留，用来观察训练和验证曲线。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 34–37 行解读" data-line="34"><p><span class="line-ref" aria-hidden="true">34–37</span>统计网络参数总量和本次运行时间。用 <code>idxmin()</code> 找到最佳轮次，返回训练器、已恢复的模型和历史表。</p>
+</div></aside></div></section><section class="prose"><p>现在开始训练。试着只看每轮输出的 <code>val</code> 一列，选出你打算用来测试的那一轮。再看看如果只看 <code>train</code>，你会选中同一轮吗？</p>
+<blockquote>
+<p>我们每次更新用 2,048 个喷注，最后一个批次可以小一些。如果显存不足，可以把 <code>loaders</code> 定义和 <code>fit</code> 函数里的 <code>batch_size</code> 都改为 1024，再从定义 <code>loaders</code> 的代码块开始运行。这样训练和测试都会使用较小的批次，每轮更新的次数也会相应增加。</p>
+</blockquote>
+</section><section class="listing"><div class="tools"><span>Python</span><button class="copy">复制</button><button class="toggle" aria-expanded="true" aria-controls="notes-25">收起解读 −</button></div><div class="split" style="--groups:1"><div class="gutter" aria-hidden="true"><span class="nums" data-line="1">1
+2</span></div><pre tabindex="0"><code><span class="chunk" data-line="1">pl.<span class="hljs-title function_ invoke__">seed_everything</span>(SEED)
+manual = fit(JetTransformer(config), <span class="hljs-string">&#x27;Transformer&#x27;</span>, lr=<span class="hljs-number">0.0003</span>)</span></code></pre><aside id="notes-25" aria-label="代码解读"><div class="annotation" tabindex="0" role="note" aria-label="第 1–2 行解读" data-line="1"><p><span class="line-ref" aria-hidden="true">1–2</span>用第二章的积木搭好网络，再交给与 DNN 相同的训练函数。支持 BF16 的 GPU 会使用混合精度。</p>
+</div></aside></div></section><div class="output"><pre class="stdout">Epoch  1   train 0.69205   val 0.65110   54.2 s
+Epoch  2   train 0.64362   val 0.63474   54.8 s
+Epoch  3   train 0.62899   val 0.62657   54.5 s
+Epoch  4   train 0.62044   val 0.61780   54.0 s
+Epoch  5   train 0.61419   val 0.62305   58.5 s
+Epoch  6   train 0.60895   val 0.61696   54.4 s
+Epoch  7   train 0.60418   val 0.61023   55.4 s
+Epoch  8   train 0.60038   val 0.60801   55.2 s
+Epoch  9   train 0.59673   val 0.60780   56.4 s
+Epoch 10   train 0.59301   val 0.61258   56.6 s
+Transformer 3169796 parameters 555.5 s
+最佳轮次 9 验证损失 0.6078</pre></div><section class="prose"><h3 id="part-11">检查径迹顺序和填充是否会影响分数</h3>
+<p>在用测试集之前，我们先做第二章末尾留下的那个小实验。这次把喷注中的径迹换个顺序，看看最终的分类分数会不会变。</p>
+<p>下面的 <code>check_mask</code> 用随机数构造三个输入，分别保留 1、11 和 40 行有效数据。先检查每个喷注的池化权重之和是否为 1，空位的权重是否都为 0。再把径迹和对应的掩码一起打乱，比较前后的三个分类分数。</p>
+<blockquote>
+<p>我们还可以做两个检查。把填充行里的 0 全部改成 9，或者给每个喷注再添 3 个空位。只要掩码起了作用，在允许的浮点误差范围内，分类分数都应该保持不变。</p>
+</blockquote>
+</section><section class="listing"><div class="tools"><span>Python</span><button class="copy">复制</button><button class="toggle" aria-expanded="true" aria-controls="notes-26">收起解读 −</button></div><div class="split" style="--groups:5"><div class="gutter" aria-hidden="true"><span class="nums" data-line="1">1
+2
+3
+4</span><span class="nums" data-line="5">5
+6
+7
+8
+9</span><span class="nums" data-line="10">10
+11
+12</span><span class="nums" data-line="13">13
+14</span><span class="nums" data-line="15">15
+16
+17
+18
+19</span></div><pre tabindex="0"><code><span class="chunk" data-line="1"><span class="hljs-meta">@torch.no_grad()</span>
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">check_mask</span>(<span class="hljs-params">model</span>):
+    net = model.<span class="hljs-property">net</span>.<span class="hljs-title function_ invoke__">cpu</span>().<span class="hljs-title function_ invoke__">eval</span>()
+    t = torch.<span class="hljs-title function_ invoke__">randn</span>(<span class="hljs-number">3</span>, <span class="hljs-number">40</span>, <span class="hljs-number">21</span>)</span>
+<span class="chunk" data-line="5">    mask = torch.<span class="hljs-title function_ invoke__">arange</span>(<span class="hljs-number">40</span>)[<span class="hljs-literal">None</span>, :] &lt; torch.<span class="hljs-title function_ invoke__">tensor</span>([[<span class="hljs-number">1</span>], [<span class="hljs-number">11</span>], [<span class="hljs-number">40</span>]])
+    logits = net(t, mask)
+    z = net.<span class="hljs-title function_ invoke__">project</span>(t)
+    <span class="hljs-keyword">for</span> layer <span class="hljs-keyword">in</span> net.<span class="hljs-property">layers</span>:
+        z = layer(z, mask)</span>
+<span class="chunk" data-line="10">    w = net.<span class="hljs-property">pool</span>.<span class="hljs-title function_ invoke__">weights</span>(net.<span class="hljs-title function_ invoke__">norm</span>(z), mask)
+    <span class="hljs-keyword">assert</span> <span class="hljs-keyword">not</span> w[~mask].<span class="hljs-title function_ invoke__">any</span>()
+    torch.<span class="hljs-property">testing</span>.<span class="hljs-title function_ invoke__">assert_close</span>(w.<span class="hljs-title function_ invoke__">sum</span>(<span class="hljs-number">1</span>), torch.<span class="hljs-title function_ invoke__">ones</span>(<span class="hljs-number">3</span>))</span>
+<span class="chunk" data-line="13">    order = torch.<span class="hljs-title function_ invoke__">randperm</span>(<span class="hljs-number">40</span>)
+    torch.<span class="hljs-property">testing</span>.<span class="hljs-title function_ invoke__">assert_close</span>(net(t[:, order], mask[:, order]), logits, atol=<span class="hljs-number">1e-4</span>, rtol=<span class="hljs-number">1e-4</span>)</span>
+<span class="chunk" data-line="15">    t[~mask] = <span class="hljs-number">9</span>
+    torch.<span class="hljs-property">testing</span>.<span class="hljs-title function_ invoke__">assert_close</span>(net(t, mask), logits)
+    torch.<span class="hljs-property">testing</span>.<span class="hljs-title function_ invoke__">assert_close</span>(net(F.<span class="hljs-title function_ invoke__">pad</span>(t, (<span class="hljs-number">0</span>, <span class="hljs-number">0</span>, <span class="hljs-number">0</span>, <span class="hljs-number">3</span>)), F.<span class="hljs-title function_ invoke__">pad</span>(mask, (<span class="hljs-number">0</span>, <span class="hljs-number">3</span>))), logits,
+                               atol=<span class="hljs-number">1e-4</span>, rtol=<span class="hljs-number">1e-4</span>)
+    <span class="hljs-built_in">print</span>(<span class="hljs-string">&#x27;通过：池化归一、置换、修改填充值、增加填充长度&#x27;</span>)</span></code></pre><aside id="notes-26" aria-label="代码解读"><div class="annotation" tabindex="0" role="note" aria-label="第 1–4 行解读" data-line="1"><p><span class="line-ref" aria-hidden="true">1–4</span>关闭梯度计算并切换到评估模式，避免 Dropout 影响比较。构造三个喷注，各有 40 个径迹槽位。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 5–9 行解读" data-line="5"><p><span class="line-ref" aria-hidden="true">5–9</span>三个喷注分别保留 1、11、40 条径迹。先保存原始分类分数，再逐层计算最后一层的径迹表示。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 10–12 行解读" data-line="10"><p><span class="line-ref" aria-hidden="true">10–12</span>检查池化权重。所有填充位置的权重都应为零，每个喷注的有效权重加起来应当等于 1。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 13–14 行解读" data-line="13"><p><span class="line-ref" aria-hidden="true">13–14</span>对每个喷注的径迹和掩码使用同一随机排列。模型没有位置编码，调换径迹顺序后预测应保持一致。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 15–19 行解读" data-line="15"><p><span class="line-ref" aria-hidden="true">15–19</span>先修改被遮住的输入值，再增加三个无效槽位。两次输出都应与原始分数在浮点误差范围内一致。</p>
+</div></aside></div></section><section class="listing"><div class="tools"><span>Python</span><button class="copy">复制</button><button class="toggle" aria-expanded="true" aria-controls="notes-27">收起解读 −</button></div><div class="split" style="--groups:1"><div class="gutter" aria-hidden="true"><span class="nums" data-line="1">1</span></div><pre tabindex="0"><code><span class="chunk" data-line="1">check_mask(manual[<span class="hljs-number">1</span>])</span></code></pre><aside id="notes-27" aria-label="代码解读"><div class="annotation" tabindex="0" role="note" aria-label="第 1 行解读" data-line="1"><p><span class="line-ref" aria-hidden="true">1</span>取出训练好的 Lightning 模块。在评估模式下检查输入顺序和填充行是否意外改变了预测。</p>
+</div></aside></div></section><div class="output"><pre class="stdout">通过：池化归一、置换、修改填充值、增加填充长度</pre></div><section class="prose"><h3 id="part-12">在测试集上比较 DNN 和 Transformer</h3>
+<p>还记得第一章里最难识别的是哪一类喷注吗？这次我们先看右上角的混淆矩阵，找到真实类别为 c 的那一行。中间一格表示正确识别的比例，左右两格分别表示被误判为 b 和 light 的比例。</p>
+<p>再看下排中间的直方图。横轴固定为模型给出的 c 分数，三条线分别来自真实的 b、c 和 light 喷注。试着想象一下，如果逐渐提高 c 分数的阈值，能留下多少 c 喷注？又有多少其他喷注也会通过？把后一类喷注合在一起当作本底，就能画出上排中间的 c 类 ROC 曲线。三条 ROC 曲线下面积的算术平均值就是 Macro AUC。</p>
+<blockquote>
+<p>第 1.4 节讨论过分数和概率密度的关系。这里也给三类喷注分配了相同的总权重。在理想的最优解下，c 分数等于 c 类输入概率密度除以三类输入概率密度之和。实际样本中三类喷注的比例并不相等，因此得到 0.8 的 c 分数，不能直接解读成在这批数据里有 80% 的概率是 c 喷注。</p>
+</blockquote>
+</section><section class="listing"><div class="tools"><span>Python</span><button class="copy">复制</button><button class="toggle" aria-expanded="true" aria-controls="notes-28">收起解读 −</button></div><div class="split" style="--groups:8"><div class="gutter" aria-hidden="true"><span class="nums" data-line="1">1
+2
+3
+4</span><span class="nums" data-line="5">5
+6
+7</span><span class="nums" data-line="8">8
+9
+10
+11</span><span class="nums" data-line="12">12
+13
+14
+15
+16</span><span class="nums" data-line="17">17
+18
+19</span><span class="nums" data-line="20">20
+21
+22
+23</span><span class="nums" data-line="24">24
+25
+26
+27
+28</span><span class="nums" data-line="29">29
+30
+31
+32</span></div><pre tabindex="0"><code><span class="chunk" data-line="1"><span class="hljs-keyword">def</span> <span class="hljs-title function_">evaluate</span>(<span class="hljs-params">result</span>):
+    trainer, model, frame = result
+    scores = torch.<span class="hljs-title function_ invoke__">cat</span>(trainer.<span class="hljs-title function_ invoke__">predict</span>(model, dataloaders=test_loader)).<span class="hljs-title function_ invoke__">numpy</span>()
+    <span class="hljs-keyword">assert</span> np.<span class="hljs-title function_ invoke__">allclose</span>(scores.<span class="hljs-title function_ invoke__">sum</span>(axis=<span class="hljs-number">1</span>), <span class="hljs-number">1</span>) <span class="hljs-keyword">and</span> np.<span class="hljs-title function_ invoke__">isfinite</span>(scores).<span class="hljs-title function_ invoke__">all</span>()</span>
+<span class="chunk" data-line="5">    target = y[test]
+    <span class="hljs-built_in">print</span>(<span class="hljs-string">&#x27;Test accuracy&#x27;</span>, <span class="hljs-built_in">round</span>((scores.<span class="hljs-title function_ invoke__">argmax</span>(<span class="hljs-number">1</span>) == target).<span class="hljs-title function_ invoke__">mean</span>(), <span class="hljs-number">4</span>))
+    <span class="hljs-built_in">print</span>(<span class="hljs-string">&#x27;Macro AUC&#x27;</span>, <span class="hljs-built_in">round</span>(roc_auc_score(target, scores, multi_class=<span class="hljs-string">&#x27;ovr&#x27;</span>), <span class="hljs-number">4</span>))</span>
+<span class="chunk" data-line="8">    matrix = confusion_matrix(target, scores.<span class="hljs-title function_ invoke__">argmax</span>(<span class="hljs-number">1</span>), normalize=<span class="hljs-string">&#x27;true&#x27;</span>)
+    fig, axes = plt.<span class="hljs-title function_ invoke__">subplots</span>(<span class="hljs-number">1</span>, <span class="hljs-number">3</span>, figsize=(<span class="hljs-number">13</span>, <span class="hljs-number">3.6</span>), layout=<span class="hljs-string">&#x27;constrained&#x27;</span>)
+    frame[[<span class="hljs-string">&#x27;train_loss&#x27;</span>, <span class="hljs-string">&#x27;val_loss&#x27;</span>]].<span class="hljs-title function_ invoke__">plot</span>(ax=axes[<span class="hljs-number">0</span>], color=colors[:<span class="hljs-number">2</span>])
+    axes[<span class="hljs-number">0</span>].<span class="hljs-title function_ invoke__">set</span>(xlabel=<span class="hljs-string">&#x27;Epoch&#x27;</span>, ylabel=<span class="hljs-string">&#x27;Weighted cross-entropy&#x27;</span>)</span>
+<span class="chunk" data-line="12">    <span class="hljs-keyword">for</span> i, (label, color) <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(<span class="hljs-built_in">zip</span>(classes, colors)):
+        fpr, tpr, _ = roc_curve(target == i, scores[:, i])
+        axes[<span class="hljs-number">1</span>].<span class="hljs-title function_ invoke__">plot</span>(fpr, tpr, label=label, color=color)
+    axes[<span class="hljs-number">1</span>].<span class="hljs-title function_ invoke__">set</span>(xlabel=<span class="hljs-string">&#x27;False positive rate&#x27;</span>, ylabel=<span class="hljs-string">&#x27;True positive rate&#x27;</span>)
+    axes[<span class="hljs-number">1</span>].<span class="hljs-title function_ invoke__">legend</span>()</span>
+<span class="chunk" data-line="17">    axes[<span class="hljs-number">2</span>].<span class="hljs-title function_ invoke__">imshow</span>(matrix, vmin=<span class="hljs-number">0</span>, vmax=<span class="hljs-number">1</span>, cmap=<span class="hljs-string">&#x27;Blues&#x27;</span>)
+    axes[<span class="hljs-number">2</span>].<span class="hljs-title function_ invoke__">set</span>(xticks=<span class="hljs-built_in">range</span>(<span class="hljs-number">3</span>), yticks=<span class="hljs-built_in">range</span>(<span class="hljs-number">3</span>), xticklabels=classes,
+                yticklabels=classes, xlabel=<span class="hljs-string">&#x27;Predicted&#x27;</span>, ylabel=<span class="hljs-string">&#x27;True&#x27;</span>)</span>
+<span class="chunk" data-line="20">    <span class="hljs-keyword">for</span> (i, j), value <span class="hljs-keyword">in</span> np.<span class="hljs-title function_ invoke__">ndenumerate</span>(matrix):
+        axes[<span class="hljs-number">2</span>].<span class="hljs-title function_ invoke__">text</span>(j, i, <span class="hljs-string">f&#x27;<span class="hljs-subst">{value:<span class="hljs-number">.1</span>%}</span>&#x27;</span>, ha=<span class="hljs-string">&#x27;center&#x27;</span>, va=<span class="hljs-string">&#x27;center&#x27;</span>,
+                     color=<span class="hljs-string">&#x27;white&#x27;</span> <span class="hljs-keyword">if</span> value &gt; <span class="hljs-number">.55</span> <span class="hljs-keyword">else</span> <span class="hljs-string">&#x27;black&#x27;</span>)
+    plt.<span class="hljs-title function_ invoke__">show</span>()</span>
+<span class="chunk" data-line="24">    fig, axes = plt.<span class="hljs-title function_ invoke__">subplots</span>(<span class="hljs-number">1</span>, <span class="hljs-number">3</span>, figsize=(<span class="hljs-number">13</span>, <span class="hljs-number">3</span>), layout=<span class="hljs-string">&#x27;constrained&#x27;</span>)
+    <span class="hljs-keyword">for</span> i, ax <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(axes):
+        <span class="hljs-keyword">for</span> j, label <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(classes):
+            ax.<span class="hljs-title function_ invoke__">hist</span>(scores[target == j, i], bins=np.<span class="hljs-title function_ invoke__">linspace</span>(<span class="hljs-number">0</span>, <span class="hljs-number">1</span>, <span class="hljs-number">41</span>),
+                    histtype=<span class="hljs-string">&#x27;step&#x27;</span>, density=<span class="hljs-literal">True</span>, label=label, color=colors[j])</span>
+<span class="chunk" data-line="29">        ax.<span class="hljs-title function_ invoke__">set</span>(xlabel=classes[i] + <span class="hljs-string">&#x27; score&#x27;</span>, ylabel=<span class="hljs-string">&#x27;Density&#x27;</span>, yscale=<span class="hljs-string">&#x27;log&#x27;</span>)
+        ax.<span class="hljs-title function_ invoke__">legend</span>()
+    plt.<span class="hljs-title function_ invoke__">show</span>()
+    <span class="hljs-keyword">return</span> scores</span></code></pre><aside id="notes-28" aria-label="代码解读"><div class="annotation" tabindex="0" role="note" aria-label="第 1–4 行解读" data-line="1"><p><span class="line-ref" aria-hidden="true">1–4</span>逐批预测并拼接测试集的三分类分数。检查每行之和是否接近 1，确认所有值都是有限数。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 5–7 行解读" data-line="5"><p><span class="line-ref" aria-hidden="true">5–7</span>测试集保持固定顺序。用最高分类别计算准确率，再分别把每一类与其余类别比较，取三个 AUC 的平均值。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 8–11 行解读" data-line="8"><p><span class="line-ref" aria-hidden="true">8–11</span>混淆矩阵按真实类别逐行归一化。先在左图画训练和验证损失，对照它们在哪一轮开始分开。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 12–16 行解读" data-line="12"><p><span class="line-ref" aria-hidden="true">12–16</span>对每一类单独移动判别阈值，得到一系列假阳性率和真阳性率。把它们连起来就是该类的 ROC 曲线。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 17–19 行解读" data-line="17"><p><span class="line-ref" aria-hidden="true">17–19</span>用深浅表示各格比例。纵轴是真实类别，横轴是预测类别，对角线表示各类被正确识别的比例。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 20–23 行解读" data-line="20"><p><span class="line-ref" aria-hidden="true">20–23</span>遍历矩阵的行列坐标，把各格比例标成百分数。背景较深的格子改用白字，投影时更容易辨认。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 24–28 行解读" data-line="24"><p><span class="line-ref" aria-hidden="true">24–28</span>第二行图中，每个面板对应一个输出分数。按真实类别分组，用同一组区间边界绘制三条直方图。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 29–32 行解读" data-line="29"><p><span class="line-ref" aria-hidden="true">29–32</span>直方图按面积归一化，纵轴采用对数刻度，方便查看少见的高分误判。返回所有测试分数供进一步分析。</p>
+</div></aside></div></section><section class="listing"><div class="tools"><span>Python</span><button class="copy">复制</button><button class="toggle" aria-expanded="true" aria-controls="notes-29">收起解读 −</button></div><div class="split" style="--groups:1"><div class="gutter" aria-hidden="true"><span class="nums" data-line="1">1</span></div><pre tabindex="0"><code><span class="chunk" data-line="1">scores = evaluate(manual)</span></code></pre><aside id="notes-29" aria-label="代码解读"><div class="annotation" tabindex="0" role="note" aria-label="第 1 行解读" data-line="1"><p><span class="line-ref" aria-hidden="true">1</span>固定模型后再用测试集评估。只保存每个喷注的三个分数，不必保留整份径迹输入。</p>
+</div></aside></div></section><div class="output"><pre class="stdout">Test accuracy 0.7907
+Macro AUC 0.9025</pre><a class="plot" href="assets/output/3-29-1.png" target="_blank" title="打开原图"><img src="assets/output/3-29-1.png" alt="第3章 · 第29段的输出"></a><a class="plot" href="assets/output/3-29-2.png" target="_blank" title="打开原图"><img src="assets/output/3-29-2.png" alt="第3章 · 第29段的输出"></a></div><section class="prose"><p>在同一批 <strong>1,083,004 个测试喷注</strong>上，第一章的 DNN 准确率为 <strong>73.73%</strong>，这次手写的六层 Transformer 达到了 <strong>79.07%</strong>。Macro AUC 也从 <strong>0.8584</strong> 提高到了 <strong>0.90247</strong>。</p>
+<p>再看刚才让大家找的那一格。对于真实的 c 喷注，DNN 正确识别了 44.6%，Transformer 正确识别了 56.2%，提高了 <strong>11.6 个百分点</strong>。换句话说，每 100 个真实的 c 喷注，这次大约能多认出 12 个。</p>
+<p>还记得开篇那两条径迹吗？这次模型能看到每条径迹各自的测量值，模型的参数量也增加了。我们同时改变了输入和网络结构，因此单凭这次比较，还无法判断其中有多少提升来自自注意力机制。</p>
+<h2 id="part-13">3.5 用 TensorBoard 比较两个模型</h2>
+<p>刚才比较的是训练结束后的结果。如果把两次训练的损失曲线画在一起，我们还可以看看，两个模型分别从哪一轮开始进步得比较慢，训练损失和验证损失又是在什么时候开始分开的。</p>
+<p>运行下面的代码，在 Colab 中打开 TensorBoard。默认载入的是第一章 DNN 的示范日志。如果你保存了自己训练时的 <code>DNN.zip</code>，可以把 <code>use_my_run</code> 改为 <code>True</code>，运行时选中那个文件。讲义附带的 <code>data/DNN.zip</code> 也可以这样载入。</p>
+<blockquote>
+<p>打开「Scalars」，选中「DNN」和「Transformer」，在筛选框里输入 <code>loss</code>，再把「Smoothing」调到 0。两章按默认批次大小训练时，每轮都更新 1,586 次。横轴 Step 从 0 开始，第 1 轮结束时对应 1,585。用 <code>(Step + 1) / 1586</code> 就能换算成轮次。如果改过批次大小，请按各自每轮的实际更新次数换算。</p>
+</blockquote>
+</section><section class="listing"><div class="tools"><span>Python</span><button class="copy">复制</button><button class="toggle" aria-expanded="true" aria-controls="notes-30">收起解读 −</button></div><div class="split" style="--groups:4"><div class="gutter" aria-hidden="true"><span class="nums" data-line="1">1
+2
+3
+4</span><span class="nums" data-line="5">5
+6
+7
+8
+9
+10
+11</span><span class="nums" data-line="12">12
+13
+14
+15</span><span class="nums" data-line="16">16
+17</span></div><pre tabindex="0"><code><span class="chunk" data-line="1"><span class="hljs-keyword">from</span> google.colab <span class="hljs-keyword">import</span> files <span class="hljs-keyword">as</span> colab_files
+<span class="hljs-keyword">import</span> zipfile
+<span class="hljs-keyword">from</span> io <span class="hljs-keyword">import</span> BytesIO
+</span>
+<span class="chunk" data-line="5"><span class="hljs-comment"># 默认使用讲义示范日志。改为 True 可选择第一章导出的 DNN.zip。</span>
+use_my_run = <span class="hljs-literal">False</span>
+<span class="hljs-keyword">if</span> use_my_run:
+    data = <span class="hljs-built_in">next</span>(<span class="hljs-built_in">iter</span>(colab_files.<span class="hljs-title function_ invoke__">upload</span>().<span class="hljs-title function_ invoke__">values</span>()))
+<span class="hljs-keyword">else</span>:
+    urlretrieve(base + <span class="hljs-string">&#x27;data/DNN.zip&#x27;</span>, <span class="hljs-string">&#x27;DNN.zip&#x27;</span>)
+    data = Path(<span class="hljs-string">&#x27;DNN.zip&#x27;</span>).<span class="hljs-title function_ invoke__">read_bytes</span>()</span>
+<span class="chunk" data-line="12"><span class="hljs-keyword">with</span> zipfile.<span class="hljs-title function_ invoke__">ZipFile</span>(BytesIO(data)) <span class="hljs-keyword">as</span> logs:
+    <span class="hljs-keyword">for</span> key <span class="hljs-keyword">in</span> logs.<span class="hljs-title function_ invoke__">namelist</span>():
+        <span class="hljs-keyword">if</span> key.<span class="hljs-title function_ invoke__">startswith</span>(<span class="hljs-string">&#x27;DNN/&#x27;</span>) <span class="hljs-keyword">and</span> <span class="hljs-string">&#x27;events.out.tfevents&#x27;</span> <span class="hljs-keyword">in</span> key:
+            logs.<span class="hljs-title function_ invoke__">extract</span>(key, <span class="hljs-string">&#x27;tb_logs&#x27;</span>)</span>
+<span class="chunk" data-line="16">%load_ext tensorboard
+%tensorboard --logdir tb_logs</span></code></pre><aside id="notes-30" aria-label="代码解读"><div class="annotation" tabindex="0" role="note" aria-label="第 1–4 行解读" data-line="1"><p><span class="line-ref" aria-hidden="true">1–4</span>加载 Colab 文件传输接口与压缩包工具。可以从内存中的字节直接读取训练日志。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 5–11 行解读" data-line="5"><p><span class="line-ref" aria-hidden="true">5–11</span>默认从课程仓库下载示范文件。改为 True 时，选择自己从第一章导出的日志。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 12–15 行解读" data-line="12"><p><span class="line-ref" aria-hidden="true">12–15</span>读取 ZIP 的字节，只把 DNN 目录中的事件记录解压到本次训练的日志目录。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 16–17 行解读" data-line="16"><p><span class="line-ref" aria-hidden="true">16–17</span>启动 Colab 内嵌的 TensorBoard。选中两个模型，对照训练损失和验证损失。</p>
+</div></aside></div></section><section class="prose"><p><img src="assets/tensorboard.png" alt="第一章 DNN 与六层手写 Transformer 的训练和验证损失"></p>
+<p>上图中，蓝线是第一章的 DNN，橙线是六层 Transformer。先只看左图，最后一轮橙线还在下降。如果只看训练损失，我们很可能会选择第 10 轮的模型。</p>
+<p>再把视线移到右图。从第 9 轮到第 10 轮，Transformer 的验证损失从 0.60780 回升到 0.61258。这就解释了为什么刚才测试用的是第 9 轮的参数。</p>
+</section><section class="prose"><h2 id="part-14">3.6 使用 PyTorch 内置的多头注意力模块</h2>
+<p>第二章里，我们从两个向量的点积开始，分别写出了一个注意力头和多个注意力头。到了这一章，我们把所有头的投影合在一起，调用 <code>scaled_dot_product_attention</code> 来计算注意力。现在再往前走一步，试试 PyTorch 内置的 <code>nn.MultiheadAttention</code>。</p>
+<p>先在下面的 <code>forward</code> 里找出 <code>self.attn(z, z, z, ...)</code>。为什么同一个 <code>z</code> 要传三次？因为在自注意力里，查询、键和值都从同一组径迹向量出发。模块内部仍然会做三种不同的线性变换，还会负责分头、计算注意力、拼接和输出投影。</p>
+<blockquote>
+<p>这里有一个容易写反的地方。我们之前传给 <code>scaled_dot_product_attention</code> 的布尔掩码中，<code>True</code> 表示这个位置可以参与计算。现在的 <code>key_padding_mask</code> 中，<code>True</code> 表示这个位置是要忽略的空位。回到第 3.2 节那个只有 6 条径迹的喷注，最后 5 个位置应该从 <code>False</code> 变成 <code>True</code>。这就是代码里写 <code>~valid</code> 的原因。</p>
+</blockquote>
+<p>我们保持编码器层数、归一化位置、前馈网络、池化和分类器不变，用相同的随机种子和数据顺序再训练 10 轮。运行之前，猜一猜这次的参数总数会变吗？</p>
+</section><section class="listing"><div class="tools"><span>Python</span><button class="copy">复制</button><button class="toggle" aria-expanded="true" aria-controls="notes-31">收起解读 −</button></div><div class="split" style="--groups:5"><div class="gutter" aria-hidden="true"><span class="nums" data-line="1">1
+2
+3
+4</span><span class="nums" data-line="5">5
+6</span><span class="nums" data-line="7">7
+8
+9
+10</span><span class="nums" data-line="11">11
+12
+13</span><span class="nums" data-line="14">14
+15</span></div><pre tabindex="0"><code><span class="chunk" data-line="1"><span class="hljs-keyword">class</span> <span class="hljs-title class_">BasicTransformerBlock</span>(nn.<span class="hljs-property">Module</span>):
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self, config</span>):
+        <span class="hljs-built_in">super</span>().<span class="hljs-title function_ invoke__">__init__</span>()
+        d = config.<span class="hljs-property">hidden_size</span></span>
+<span class="chunk" data-line="5">        <span class="hljs-variable language_">self</span>.<span class="hljs-property">attn</span> = nn.<span class="hljs-title function_ invoke__">MultiheadAttention</span>(d, config.<span class="hljs-property">num_attention_heads</span>, batch_first=<span class="hljs-literal">True</span>)
+        <span class="hljs-variable language_">self</span>.<span class="hljs-property">norm1</span>, <span class="hljs-variable language_">self</span>.<span class="hljs-property">norm2</span> = nn.<span class="hljs-title function_ invoke__">LayerNorm</span>(d), nn.<span class="hljs-title function_ invoke__">LayerNorm</span>(d)</span>
+<span class="chunk" data-line="7">        <span class="hljs-variable language_">self</span>.<span class="hljs-property">ff</span> = nn.<span class="hljs-title function_ invoke__">Sequential</span>(
+            nn.<span class="hljs-title function_ invoke__">Linear</span>(d, config.<span class="hljs-property">intermediate_size</span>), nn.<span class="hljs-title function_ invoke__">GELU</span>(),
+            nn.<span class="hljs-title function_ invoke__">Linear</span>(config.<span class="hljs-property">intermediate_size</span>, d), nn.<span class="hljs-title function_ invoke__">Dropout</span>(config.<span class="hljs-property">hidden_dropout_prob</span>))
+</span>
+<span class="chunk" data-line="11">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">forward</span>(<span class="hljs-params">self, x, valid</span>):
+        z = <span class="hljs-variable language_">self</span>.<span class="hljs-title function_ invoke__">norm1</span>(x)
+        delta, _ = <span class="hljs-variable language_">self</span>.<span class="hljs-title function_ invoke__">attn</span>(z, z, z, key_padding_mask=~valid, need_weights=<span class="hljs-literal">False</span>)</span>
+<span class="chunk" data-line="14">        x = x + delta
+        <span class="hljs-keyword">return</span> x + <span class="hljs-variable language_">self</span>.<span class="hljs-title function_ invoke__">ff</span>(<span class="hljs-variable language_">self</span>.<span class="hljs-title function_ invoke__">norm2</span>(x))</span></code></pre><aside id="notes-31" aria-label="代码解读"><div class="annotation" tabindex="0" role="note" aria-label="第 1–4 行解读" data-line="1"><p><span class="line-ref" aria-hidden="true">1–4</span>简化版把注意力投影、分头和合并交给 PyTorch。仍然从同一配置中读取通道数和注意力头数。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 5–6 行解读" data-line="5"><p><span class="line-ref" aria-hidden="true">5–6</span>设置 <code>batch_first=True</code> 后，输入轴依次是批量、径迹、通道。两个归一化层仍然各自学习参数。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 7–10 行解读" data-line="7"><p><span class="line-ref" aria-hidden="true">7–10</span>把前馈网络写成顺序容器，保留先扩维、再激活、再降维的流程，最后调用相同的 Dropout。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 11–13 行解读" data-line="11"><p><span class="line-ref" aria-hidden="true">11–13</span>三个 <code>z</code> 分别作为查询、键和值的输入。这里的填充掩码用 True 表示忽略，所以要对 <code>valid</code> 取反。</p>
+</div><div class="annotation" tabindex="0" role="note" aria-label="第 14–15 行解读" data-line="14"><p><span class="line-ref" aria-hidden="true">14–15</span>只需要注意力输出。将它加到原始输入上，再做一次归一化、前馈计算和残差相加。</p>
+</div></aside></div></section><section class="listing"><div class="tools"><span>Python</span><button class="copy">复制</button><button class="toggle" aria-expanded="true" aria-controls="notes-32">收起解读 −</button></div><div class="split" style="--groups:1"><div class="gutter" aria-hidden="true"><span class="nums" data-line="1">1
+2
+3
+4</span></div><pre tabindex="0"><code><span class="chunk" data-line="1">pl.<span class="hljs-title function_ invoke__">seed_everything</span>(SEED)
+simple = fit(JetTransformer(config, block=BasicTransformerBlock), <span class="hljs-string">&#x27;BuiltIn&#x27;</span>, lr=<span class="hljs-number">0.0003</span>)
+check_mask(simple[<span class="hljs-number">1</span>])
+simple_scores = evaluate(simple)</span></code></pre><aside id="notes-32" aria-label="代码解读"><div class="annotation" tabindex="0" role="note" aria-label="第 1–4 行解读" data-line="1"><p><span class="line-ref" aria-hidden="true">1–4</span>只替换编码器模块，再跑满 10 轮。用同样的掩码检查和测试集评估两种实现。</p>
+</div></aside></div></section><div class="output"><pre class="stdout">Epoch  1   train 0.69404   val 0.65427   79.8 s
+Epoch  2   train 0.64505   val 0.63449   120.4 s
+Epoch  3   train 0.63011   val 0.62807   128.3 s
+Epoch  4   train 0.62191   val 0.61973   124.8 s
+Epoch  5   train 0.61509   val 0.62191   126.3 s
+Epoch  6   train 0.60989   val 0.61662   125.4 s
+Epoch  7   train 0.60484   val 0.61313   126.5 s
+Epoch  8   train 0.60089   val 0.61117   125.9 s
+Epoch  9   train 0.59735   val 0.60909   124.9 s
+Epoch 10   train 0.59340   val 0.61297   125.6 s
+BuiltIn 3169796 parameters 1209.6 s
+最佳轮次 9 验证损失 0.6091
+通过：池化归一、置换、修改填充值、增加填充长度
+Test accuracy 0.7949
+Macro AUC 0.9021</pre><a class="plot" href="assets/output/3-32-1.png" target="_blank" title="打开原图"><img src="assets/output/3-32-1.png" alt="第3章 · 第32段的输出"></a><a class="plot" href="assets/output/3-32-2.png" target="_blank" title="打开原图"><img src="assets/output/3-32-2.png" alt="第3章 · 第32段的输出"></a></div><section class="prose"><p>可以看到，参数总数仍然是 <strong>3,169,796</strong>。内置版也在第 9 轮取得了最低的验证损失。恢复这一轮的参数后，测试准确率为 <strong>79.49%</strong>，Macro AUC 为 <strong>0.90206</strong>。</p>
+<p>和手写版比较，内置版的准确率略高，Macro AUC 略低。准确率看的是每个喷注得分最高的类别是否正确，AUC 衡量的是模型在一系列阈值下区分信号和本底的能力。因此，这两个指标不一定同时提高。两种实现的参数初始化和数值计算过程也可能有差别，一次训练里这样小的差距还不足以判断哪种实现更好。</p>
+<p>最后再看一眼开篇的 11 条径迹。第一章里，我们在训练之前就选好了要计算哪些平均值、最大值和最小值。这一章里，我们让每条径迹先和其他径迹交流了 6 轮，最后才把它们汇总起来。<strong>怎样利用其他径迹的信息，以及汇总时每条径迹占多大权重，都是模型在喷注标记的训练中学到的。</strong></p>
+</section><div class="turn"><a href="chapter2.html">← 解析 Transformer 的构造</a></div></main></body></html>

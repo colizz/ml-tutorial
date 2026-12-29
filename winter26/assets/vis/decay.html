@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>一个 b 喷注的衰变与重建</title>
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="decay.css">
+<script defer src="common.js"></script>
+<script defer src="decay.js"></script>
+</head>
+<body>
+<main>
+  <div class="top">
+    <b id="event">正在读取 JetSet 样本…</b>
+    <div class="tools">
+      <label><input type="checkbox" id="sync" checked> 联动视角</label>
+      <label><input type="checkbox" id="link" checked> 真值关联</label>
+      <button id="zoom" aria-pressed="false">放大衰变顶点</button>
+      <button id="reset">↺ 复位</button>
+    </div>
+  </div>
+  <div class="pair">
+    <section>
+      <h2><i class="k">A</i> 真值粒子</h2>
+      <p class="hint">——沿着 B⁻ 和 D⁰ 的飞行方向，找到两个衰变顶点。</p>
+      <canvas class="paper" id="truth" tabindex="0" aria-label="模拟真值。拖动或按方向键旋转，选择下方按钮查看粒子。"></canvas>
+      <div class="legend" id="groups" aria-label="选择一个径迹来源"></div>
+    </section>
+    <section>
+      <h2><i class="k">B</i> 重建水平的粒子</h2>
+      <p class="hint">——用探测器在模拟中记录的信号重建出的径迹。</p>
+      <canvas class="paper" id="reco" tabindex="0" aria-label="重建径迹。拖动或按方向键旋转，选择下方编号查看测量值。"></canvas>
+      <div class="legend" id="tracks" aria-label="选择一条重建径迹"></div>
+    </section>
+  </div>
+  <section class="inspection">
+    <div class="line"><h3 id="what"></h3><span id="relation"></span><button id="unlock" hidden>取消锁定 ×</button></div>
+    <div id="fields"></div>
+  </section>
+  <section class="overview">
+    <h3>喷注的整体信息</h3>
+    <table><thead><tr><th>同一个 b 喷注</th><th>pₜ <small>(GeV)</small></th><th>η</th><th>φ <small>(rad)</small></th><th>质量 <small>(GeV)</small></th></tr></thead><tbody id="jet"></tbody></table>
+  </section>
+  <div class="foot">
+    <p>拖动旋转，悬停查看数值，点击锁定。关闭「真值关联」可单独观察重建结果。</p>
+    <p>飞行距离由真值顶点坐标计算。左图细线按重建径迹的来源和方向示意，不包含全部末态粒子。锥角、曲率和偏移已放大。</p>
+  </div>
+</main>
+<div id="tip" hidden></div>
+</body></html>

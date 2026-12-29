@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>跟随一个喷注穿过 Transformer</title>
+<link rel="stylesheet" href="base.css">
+<style>
+.top{padding-block:11px;align-items:center}
+#stages{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+#stages button{font-size:14px;padding:.28em .52em}
+#stages button[aria-pressed=false]{border-color:transparent;background:transparent}
+#stages button[aria-pressed=false]:hover{border-color:var(--line)}
+#stages .sep{color:#758780}
+#prev,#next{font:19px/1 var(--sans);min-height:30px;padding:.1em .48em}
+#steps{min-width:62px;text-align:center}
+#screen{position:relative;overflow:hidden;background-image:radial-gradient(#c8d2c8aa .8px,transparent .8px)}
+#graph{height:309px}
+#sub{display:flex;align-items:center;gap:5px}
+#sub button{padding:.22em .65em}
+#zoom{display:flex;gap:5px;align-items:center;font-size:13px}
+#zoom button{min-width:30px;padding:.13em .55em}
+#zoomIn,#zoomOut{font-size:16px;line-height:1.35}
+#zoomNow{font:12px var(--mono);width:36px;text-align:center}
+#guide{background:#f9f8f1;border-block:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:7px 1.8%;font-size:13px}
+#guide .hint{font-size:12px}
+#legend{display:flex;align-items:center;gap:6px;font-size:11px;font-family:var(--mono)}
+#legend i{display:inline-block;width:82px;height:7px;background:linear-gradient(90deg,#b1472a,#f4f1e8,#0c675e)}
+#head{padding:.25em .6em}
+#columnWindow{display:flex;align-items:center;gap:6px;background:#f8f6ed;border:1px solid var(--hair);border-radius:5px;padding:3px 7px;margin:2px 3% 6px}
+#columnWindow button{padding:1px 6px;font-size:14px}
+#columnWindow input{min-width:24px;flex:1;margin:0}
+#columnWindow output{font:12px var(--mono);white-space:nowrap}
+#plot{position:relative;display:grid;grid-template-columns:minmax(0,58%) minmax(0,42%);align-items:stretch}
+#detail{padding:11px 1.8% 9px;display:flex;flex-direction:column;justify-content:space-between;min-width:0}
+#detail .line{padding:0 3%}
+#grid{height:222px;cursor:crosshair}
+#current{display:flex;justify-content:space-between;font-size:13px;gap:6px;align-items:center;font-family:var(--mono);padding:4px 3%;flex-wrap:wrap}
+#coords{overflow-wrap:anywhere;color:var(--teal)}
+#current b{font-size:14px;color:var(--russet)}
+#explain{padding:15px 5%;border-left:1px solid var(--line)}
+#explain .line{justify-content:space-between}
+#desc{font-size:14px;line-height:1.75;margin:7px 0}
+#tshape{font:14px var(--mono);font-weight:600;color:var(--russet)}
+#formula{font-size:13px;overflow-wrap:anywhere;color:var(--teal);background:#e9f0e9;display:block;padding:7px 9px;margin:10px 0}
+#units{font-size:13px;line-height:1.55;color:var(--muted)}
+#enter{margin-top:10px;color:var(--teal);font-size:13px}
+#scores{display:flex;gap:18px;align-items:center;color:var(--ink);font-size:13px;flex-wrap:wrap}
+.score{display:inline-flex;align-items:center;gap:6px}
+.score u{display:inline-block;width:60px;height:7px;background:#dadace;text-decoration:none}
+.score i{display:block;height:100%}
+#readout{font-size:12px;color:var(--muted)}
+#maskHint{margin-top:5px;font-size:12px;color:var(--muted)}
+#hintpos{display:none}
+@media(max-width:1024px){#guide .hint{display:none}#hintpos{display:block;padding-left:12px;font-size:12px;color:var(--muted);background:#f9f8f1}#guide{border-top:none}#hintpos{border-top:1px solid var(--line);padding-top:4px}}
+@media(max-width:720px) {
+ #plot{grid-template-columns:1fr}
+ #stages{gap:1px}#stages .sep{display:none}
+ #stages button{padding:.33em .5em;font-size:13px}
+ #explain{border-left:0;border-top:1px solid var(--line);padding:14px}
+ #scores{gap:10px} .score u{width:31px}
+ #readout{font-size:11.5px}
+ #guide{padding:7px}
+ #grid{height:188px}#graph{height:280px}
+}
+@media(max-width:470px){
+ #scores{display:grid;width:100%;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+ .score{display:grid;gap:3px;justify-items:center;font-size:14px}
+ .score u{width:100%;height:5px}
+ .score code{white-space:nowrap;font-size:13px}
+ #stages{display:grid;width:100%;grid-template-columns:repeat(5,1fr)}
+ #stages button{white-space:nowrap;padding:5px 2px}
+ #stages button:last-child{grid-column:span 2}
+ #columnWindow{gap:3px;padding:3px}
+ #columnWindow output{font-size:11px}
+ #columnWindow button{padding:1px 5px}
+ .top .tools{margin-left:auto}
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <nav id="stages" aria-label="网络阶段"></nav>
+    <div class="tools">
+      <button id="prev" aria-label="上一个张量" title="上一个张量">←</button>
+      <span id="steps" class="num"></span>
+      <button id="next" aria-label="下一个张量" title="下一个张量">→</button>
+    </div>
+  </div>
+  <div class="paper" id="screen">
+    <canvas id="graph" tabindex="0" aria-label="Transformer 计算图。拖动平移，点击选择张量，左右方向键逐步切换。"></canvas>
+  </div>
+  <div id="hintpos">拖动平移，点选张量。用 ← → 逐步查看。</div>
+  <div id="guide">
+    <div id="sub"></div>
+    <span class="hint">拖动画布，点击张量。下图可读取每个数值。</span>
+    <div id="zoom">
+      <button id="zoomOut" aria-label="缩小">−</button>
+      <span id="zoomNow"></span>
+      <button id="zoomIn" aria-label="放大">+</button>
+      <button id="reset">复位</button>
+    </div>
+  </div>
+  <div id="plot">
+    <section id="detail">
+      <div class="line" style="justify-content:space-between">
+        <div id="legend"><span id="min"></span><i></i><span id="max"></span></div>
+        <span id="readout">移动指针或用方向键读数</span>
+      </div>
+      <canvas id="grid" tabindex="0" aria-label="所选张量的热图。方向键选择行和列，Home 和 End 选择首列和末列。"></canvas>
+      <div id="columnWindow" hidden>
+        <output id="rangeLabel" for="columnStart"></output>
+        <button id="older" aria-label="上一组通道">‹</button>
+        <input type="range" id="columnStart" min="1" step="1" aria-label="起始列">
+        <button id="newer" aria-label="下一组通道">›</button>
+      </div>
+      <div id="current" aria-live="polite"><span id="coords"></span><b id="number"></b></div>
+    </section>
+    <section id="explain">
+      <div class="line"><h2 id="title"></h2><span id="tshape"></span></div>
+      <code id="formula"></code>
+      <p id="desc"></p>
+      <p id="units"></p>
+      <button id="enter" hidden>展开计算</button>
+    </section>
+  </div>
+  <div class="foot"><span id="source"></span><div id="scores"></div></div>
+</main>
+<script src="common.js"></script>
+<script src="flow.js"></script>
+</body>
+</html>

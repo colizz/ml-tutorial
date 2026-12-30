@@ -17,6 +17,8 @@ h1,h2,h3{font-family:var(--serif);letter-spacing:.02em}.jacket h1{font-size:clam
 
 nav{display:grid;grid-template-columns:1fr auto 1fr}.brand{justify-self:start}.colab{justify-self:end}.jacket h1{white-space:nowrap}.hero p{max-width:24em;text-wrap:pretty}.smalltitle{letter-spacing:.22em}.navch i{font-size:18px}.kicker{font-size:14px}.turn a:only-child{text-align:left}
 @media(max-width:530px){nav{display:flex;gap:8px}.navch{gap:18px}.navch i{font-size:16px}}
+@media(max-width:390px){.navch{gap:clamp(8px,calc(14vw - 37px),18px)}.colab{white-space:nowrap;padding-inline:6px}}
+@media(max-width:530px){nav:not(:has(.colab)){display:grid}}
 .prose img[src$="jet-distributions.png"]{width:100%;border:1px solid #dad8ca}
 
 /* Source, gutter and margin notes share each intrinsic grid row. Extra space

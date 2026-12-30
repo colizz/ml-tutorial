@@ -93,11 +93,15 @@ function draw(view,paths,highlight,labels) {
   c.lineCap='round';
   const tracks=paths.map(p=>({...p,path:p.path.map(xy)}));
   view.projected=tracks;
-  tracks.sort((a,b)=>(a.id===highlight?1:b.id===highlight?-1:a.path.at(-1)[2]-b.path.at(-1)[2]));
+  // In Chapter 04 the two highlighted trajectories are the query and key.
+  const pair=Array.isArray(highlight);
+  const rank=id=>pair?highlight.indexOf(id):id===highlight?0:-1;
+  tracks.sort((a,b)=>rank(a.id)-rank(b.id)||a.path.at(-1)[2]-b.path.at(-1)[2]);
   for (const p of tracks){
     const a=p.path[0],end=p.path.at(-1);
-    const selected=p.id===highlight,color=lineColors[p.kind];
-    c.globalAlpha=selected?1:highlight<0?.9:.45;
+    const role=rank(p.id),selected=role>=0;
+    const color=pair?(selected?lineColors[role]:'#62716c'):lineColors[p.kind];
+    c.globalAlpha=selected?1:pair?.39:highlight<0?.9:.45;
     if(Math.hypot(a[0]-origin[0],a[1]-origin[1])>6)path([origin,a],color,.95,[2,3]);
     path(p.path,'#fcfaf2',selected?5:3.4);
     path(p.path,color,selected?3.25:1.6);
@@ -105,7 +109,8 @@ function draw(view,paths,highlight,labels) {
     disc(end,selected?4.3:2.7,color,'#fffefa');
     c.globalAlpha=1;
     if(selected && labels){
-      label([clamp(end[0]+(end[0]>w/2?16:-16),16,w-16),end[1]],index(p.id),'#9c351e');
+      const side=pair?(role===0?-1:1):(end[0]>w/2?1:-1);
+      label([clamp(end[0]+side*16,16,w-16),end[1]],index(p.id),pair?color:'#9c351e');
     }
   }
   disc(origin,5,'#faf7ef','#203a34');disc(origin,2.15,'#203a34');
@@ -156,7 +161,7 @@ function strip(canvas,n,selected,col) {
   }
   c.globalAlpha=1;
 }
-openJSON('jet.json').then(data=>{
+if($('#left') && $('#right')) openJSON('jet.json').then(data=>{
   const {tracks,jet,summary}=data,n=tracks.length;
   const paths=curves(tracks),views=['#left','#right'].map(s=>({canvas:$(s),axes:initial()}));
   const tip=$('#tip'),sync=$('#sync'),matrix=$('#matrix'),vector=$('#vector');

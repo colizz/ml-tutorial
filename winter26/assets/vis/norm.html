@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>比较 LayerNorm 与 RMSNorm</title>
+<link rel="stylesheet" href="base.css"><link rel="stylesheet" href="modern.css">
+<script defer src="common.js"></script><script defer src="modern.js"></script>
+</head>
+<body><main id="norm">
+  <div class="top">
+    <h2>同一个向量，两种归一化</h2>
+    <div class="tools"><button id="random">随机输入</button><button id="reset">重置</button></div>
+  </div>
+  <div class="barsets">
+    <section class="paper"><h3>输入 <i>x</i></h3><div class="barchart"></div><div class="stats"></div></section>
+    <section><h3>LayerNorm</h3><div class="barchart"></div><div class="stats"></div></section>
+    <section><h3>RMSNorm</h3><div class="barchart"></div><div class="stats"></div></section>
+  </div>
+  <div class="controls">
+    <label class="slider">平移 <i>b</i><input id="shift" type="range" min="-1" max="1" step=".05" value="0"><output for="shift"></output></label>
+    <label class="slider">缩放 <i>a</i><input id="scale" type="range" min=".25" max="1.75" step=".05" value="1"><output for="scale"></output></label>
+  </div>
+  <div class="readout" id="inspect"></div>
+  <p class="caption">拖动圆点修改分量，或用方向键微调。先缩放，再平移，得到输入 x = a x₀ + b。各图纵轴独立。</p>
+</main></body></html>

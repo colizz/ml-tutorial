@@ -18,6 +18,8 @@
 
 **GN2**　第三章参照 ATLAS Collaboration 的 [Transforming jet flavour tagging at ATLAS](https://www.nature.com/articles/s41467-025-65059-6)、[JetSet 数据说明](https://gitlab.cern.ch/atlas/open-data/transforming-jet-flavor) 及[公开训练配置](https://gitlab.cern.ch/atlas/open-data/transforming-jet-flavor/-/blob/main/pretrained_model/GN2_open_data_20250429-T173113/config.yaml)。每条径迹采用 19 个径迹变量和 2 个喷注变量。课堂模型使用六层编码器，每层 8 个注意力头，模型宽度为 256。训练目标只有喷注三分类。
 
+**JetClass**　Ex 使用 Huilin Qu、Congqiao Li 和 Sitian Qian 的 [JetClass 数据集](https://doi.org/10.5281/zenodo.6619768) 的[课程子集](https://coli.web.cern.ch/coli/share/ml-data/JetClass/)。大半径喷注的物理背景见 [Particle Transformer for Jet Tagging](https://arxiv.org/abs/2202.03772) 第 2 节。粒子输入参考 [JetClass_full.yaml](https://github.com/jet-universe/particle_transformer/blob/main/data/JetClass/JetClass_full.yaml) 中的 `pf_features`。喷注标记示意图和十类喷注的粒子分布图取自 [Particle Transformer 官方仓库](https://github.com/jet-universe/particle_transformer/tree/main/figures) 的 `jet-tagging.png` 和 `dataset.png`（[MIT 许可](assets/figures/particle-transformer-LICENSE.txt)）。
+
 **BERT**　第二章通过 [Transformers](https://github.com/huggingface/transformers) 运行 [BERT base uncased](https://huggingface.co/google-bert/bert-base-uncased)（Apache 2.0），使用 Jesse Vig 的 [BertViz](https://github.com/jessevig/bertviz)（[Apache 2.0](https://github.com/jessevig/bertviz/blob/master/LICENSE)）展示注意力。网页中的中文视图读取预先计算的注意力张量，仓库没有打包完整的 BERT 权重。
 
 ## 图示、交互与软件

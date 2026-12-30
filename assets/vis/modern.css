@@ -1,0 +1,111 @@
+/* Interactive figures for Chapter 04 */
+:root { --neg:#ac482e; --pos:#11665e; --num:tabular-nums }
+button, select { min-height:32px }
+main { max-width:1260px; container-type:inline-size }
+output { font: 13px var(--mono); font-variant-numeric:var(--num); color:var(--teal) }
+.top h2 { font-size:clamp(18px,2.1vw,23px) }
+.top small { font:12px var(--mono); letter-spacing:.08em; color:var(--russet); margin-right:10px }
+.controls { display:flex; flex-wrap:wrap; gap:12px 24px; padding:14px 2%; align-items:center; justify-content:center; border-top:1px solid var(--line); background:var(--paper) }
+.controls label { display:flex; align-items:center; gap:10px; white-space:nowrap }
+input[type=range] { margin:0; min-width:0; width:100%; height:26px; touch-action:pan-y }
+.controls output { width:5ch; text-align:right; font-size:14px }
+.controls input { flex:1 }
+.controls .slider { flex:1; max-width:460px; min-width:200px }
+.caption { text-align:center; font:13px/1.55 var(--sans); color:var(--muted); padding:8px 2% 11px }
+.barsets { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) }
+.barsets section { padding:16px 6% 12px }
+.barsets section+section, .streams section+section { border-left:1px solid var(--line) }
+.barsets h3, .streams h3 { text-align:center; font:600 20px Georgia,var(--serif) }
+.barchart { --gap:5%; display:flex; height:clamp(153px,19vw,216px); position:relative; margin:12px auto 8px; background:linear-gradient(to bottom,transparent calc(50% - .5px),#817869 calc(50% - .5px),#817869 calc(50% + .5px),transparent calc(50% + .5px)) }
+.barchart:before { content:""; position:absolute; inset:25% 0; border-block:1px dashed var(--line); pointer-events:none }
+.channel { flex:1; position:relative; min-width:0; --tone:var(--pos); font-variant-numeric:tabular-nums }
+.channel.negative { --tone:var(--neg) }
+.channel.active { background:#d4c9ad36 }
+.channel i { position:absolute; inset-inline:21%; bottom:min(50%,var(--y)); height:abs(50% - var(--y)); background:var(--tone); opacity:.88; border-radius:1px }
+.channel span { position:absolute; bottom:calc(var(--y) + 6px); left:50%; transform:translateX(-50%); color:var(--tone); font:clamp(10px,1.18vw,13px)/1 var(--mono); white-space:nowrap }
+.channel.negative span { bottom:auto; top:calc(100% - var(--y) + 6px) }
+.channel:has(input):after { content:''; position:absolute; width:10px; height:10px; border:2px solid var(--tone); border-radius:100%; background:var(--ivory); bottom:var(--y); left:50%; transform:translate(-50%,50%); pointer-events:none }
+.channel:has(input) span { margin-bottom:4px }
+.channel.negative:has(input) span { margin-bottom:0; margin-top:4px }
+.channel input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:ns-resize; touch-action:none; z-index:1; -webkit-appearance:none; appearance:none }
+.channel:focus-within { outline:1px solid var(--teal); background:var(--tint) }
+.stats { display:flex; justify-content:space-evenly; flex-wrap:wrap; gap:6px; color:var(--muted); font-size:13px; border-top:1px solid var(--hair); padding-top:10px }
+.stats output { display:inline-block; min-width:5ch; text-align:right }
+#norm .controls { justify-content:space-evenly }
+#norm .slider { min-width:min(230px,100%); max-width:390px }
+#norm .slider input { width:100px }
+@media(max-width:830px) {
+ .barsets { grid-template-columns:1fr 1fr }
+ .barsets section:first-child { grid-column:1/-1; border-bottom:1px solid var(--line) }
+ .barsets section:nth-child(2) { border-left:none }
+ .barsets section { padding:12px 10px }
+ .barsets h3,.streams h3 { font-size:17px }
+ .barchart { height:145px; max-width:460px }
+ .barsets section:first-child .channel span { font-size:12px }
+ .channel i { inset-inline:25% }
+ .controls { padding:10px 4%; gap:5px 18px }
+}
+@media(max-width:555px){
+ .barsets section:not(:first-child) .channel span { display:none }
+ .barsets section:not(:first-child) .channel.active span { display:block; z-index:2; background:var(--ivory); padding:2px }
+ .barsets section:not(:first-child) .barchart { height:110px }
+ .stats { font-size:12px }
+ .stats output { font-size:12px }
+}
+#gate-input { max-width:660px; height:148px; margin:0 auto; width:75% }
+#gate-input .channel i { inset-inline:32% }
+#gate-input .channel span { font-size:12px }
+.source { text-align:center; padding:12px 0 6px; border-bottom:1px solid var(--line) }
+.source b { font:italic bold 17px Georgia,var(--serif); color:var(--teal); margin-right:12px }
+.streams { display:grid; grid-template-columns:1fr 1fr }
+.streams section { min-width:0; padding:14px 3% 16px; display:flex; flex-direction:column; align-items:center; position:relative }
+.streams h3 { margin-bottom:6px }
+.vector { display:flex; gap:2px; width:min(88%,372px); margin:auto; align-items:center; justify-content:center }
+.vector button { position:relative; border:0; min-width:0; border-radius:2px; flex:1; min-height:27px; padding:0; font:12px/1.4 var(--mono); cursor:crosshair }
+.vector button:hover,.vector button.sel { outline:2px solid #2d3934; outline-offset:1px; z-index:1 }
+.vector button.sel:after { content:""; width:5px; height:5px; transform:rotate(45deg); background:#2d3934; position:absolute; bottom:-5px; left:calc(50% - 2.5px) }
+.tensor { width:100%; text-align:center }
+.tensor .name { font:14px/1.6 var(--sans); margin:1px 0 5px }
+.name small { font:11px var(--mono); color:var(--muted); margin-left:7px }
+.fork { display:grid; grid-template-columns:repeat(2,1fr); gap:5%; width:100% }
+.fork .vector { width:100% }
+.fork .vector span { display:none }
+.fork .blank { align-self:center; color:var(--muted); line-height:1.8; font-size:13px }
+.arrows { height:30px; display:block; overflow:visible; width:100%; color:#8b9d91; flex-shrink:0 }
+.arrows path { stroke:currentColor; stroke-width:1.25; fill:none; vector-effect:non-scaling-stroke }
+.arrows polygon { fill:currentColor }
+#gelu .long { height:117px }
+.equation { font:15px/1.35 var(--mono); text-align:center; margin:0 0 7px; color:var(--ink); font-variant-numeric:tabular-nums; display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px }
+.equation output { color:var(--russet); font:inherit }
+.readout { padding:9px 12px; background:#f2f4ec; border-top:1px solid var(--line); text-align:center; min-height:40px; font-family:var(--mono) }
+.readout b { color:var(--teal); font-family:var(--sans); padding-right:12px }
+.readout output { font-size:15px; color:var(--neg) }
+#swiglu .caption { padding-top:3px }
+@media(max-width:940px) {
+ .vector button span {display:none}
+ .equation { font-size:13px }
+}
+@media(max-width:605px){
+ .streams section { padding-inline:8px }
+ #gate-input { width:95% }
+ .tensor .name { font-size:12px }
+ .name small { margin-left:3px;font-size:10px }
+ .equation { font-size:11px;gap:2px;min-height:32px }
+ .fork .name small { display:none }
+ .vector { width:100%; gap:1px }
+ .stream-title { font-size:16px }
+ .fork .vector { display:grid; grid-template-columns:repeat(4,1fr); gap:3px }
+ .fork .vector button { min-height:19px }
+ #gelu .long {height:128px}
+ .readout { font-size:12px; padding-inline:5px }
+ .readout output { font-size:13px }
+}
+@media(max-width:430px){
+ #norm .top { justify-content:center; gap:6px 12px }
+ #norm .top h2 { font-size:16px }
+ #norm .top button { padding-inline:6px; font-size:12px }
+ #norm .readout { padding-inline:4px; font-size:11px }
+ #norm .readout b { padding-right:5px }
+ #norm .readout output { font-size:12px }
+ .equation { gap:1px; font-size:10.5px }
+}

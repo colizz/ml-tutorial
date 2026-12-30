@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>两条径迹之间的注意力</title>
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="modern.css">
+<link rel="stylesheet" href="bias.css">
+<script defer src="common.js"></script>
+<script defer src="jets.js?v=pair"></script>
+<script defer src="bias.js"></script>
+</head>
+<body>
+<main id="bias">
+  <div class="top">
+    <h2>两条径迹之间的注意力</h2>
+    <div class="tools"><span class="hint" id="event">正在读取 JetSet 喷注…</span><button id="reset">重置</button></div>
+  </div>
+  <div class="pair-section">
+    <div class="scene paper">
+      <canvas id="cone" tabindex="0" aria-label="三维喷注。拖动或按方向键旋转，依次点击两条径迹选取查询和键。"></canvas>
+      <div id="action" class="hint">拖动旋转，依次点选两条径迹</div>
+    </div>
+    <div class="selection">
+      <div class="chooser">
+        <label>查询 <i>i</i> <select id="query" aria-label="查询径迹"></select></label>
+        <button id="swap" title="交换查询和键" aria-label="交换查询和键">⇄</button>
+        <label>键 <i>j</i> <select id="key" aria-label="键径迹"></select></label>
+      </div>
+      <table>
+        <thead><tr><th>运动学量</th><th id="q-name"></th><th id="k-name"></th></tr></thead>
+        <tbody>
+          <tr><th><i>p</i>ₜ (GeV)</th><td></td><td></td></tr>
+          <tr><th>η</th><td></td><td></td></tr>
+          <tr><th>φ (rad)</th><td></td><td></td></tr>
+        </tbody>
+      </table>
+      <div class="mass">不变质量 <i>m</i><sub>ij</sub> (GeV)<output id="mass"></output></div>
+    </div>
+  </div>
+  <div class="controls">
+    <label>层 <select id="layer" aria-label="编码器层"></select></label>
+    <label>注意力头 <select id="head" aria-label="注意力头"></select></label>
+    <label class="slider">偏置强度 <i>α</i><input id="alpha" type="range" min="-1" max="1" step=".01" value="1"><output for="alpha" id="a"></output></label>
+    <button id="zero">去掉偏置</button>
+  </div>
+  <div class="matrices">
+    <section id="scores"><h3>原始分数 <i>S</i></h3><div class="matrix"></div><div class="scale"></div><output></output></section>
+    <span class="op" aria-hidden="true">+</span>
+    <section id="offset"><h3>演示偏置 <i>U</i></h3><div class="matrix"></div><div class="scale"></div><output></output></section>
+    <span class="op softmax" aria-hidden="true">softmax</span>
+    <section id="result"><h3>注意力权重 <i>A</i></h3><div class="matrix"></div><div class="scale"></div><output></output></section>
+  </div>
+  <div class="caption">行是查询，列是键。悬停预览一对径迹，点击固定选择。用方向键也可以移动选框。</div>
+  <div class="comparison">
+    <div class="legend"><h3 id="row-title"></h3><div><span>原始权重</span><span>加入偏置后</span></div></div>
+    <div id="bars"></div>
+    <div class="legend"><span id="weights"></span><span>每组权重之和均为 1</span></div>
+  </div>
+  <div class="foot">原始分数来自第三章的模型。偏置只在选定的层和头中演示，滑块不会改变模型参数。</div>
+</main>
+</body></html>

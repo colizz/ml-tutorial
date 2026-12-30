@@ -1,0 +1,95 @@
+.pair-section { display:grid; grid-template-columns:55% 45% }
+.scene { position:relative; min-width:0; border-right:1px solid var(--line); display:flex; flex-direction:column; justify-content:center }
+.scene canvas { height:clamp(212px,21vw,264px) }
+#action { text-align:center; padding:0 4px 8px }
+.selection { margin:auto; width:88%; max-width:455px; padding:14px 0 }
+.chooser { display:flex; align-items:center; justify-content:space-between; gap:4px }
+.chooser label { font-weight:600; white-space:nowrap; color:var(--teal) }
+.chooser label:last-child { color:var(--russet) }
+.chooser select { margin-left:5px; font:600 16px var(--mono); padding:5px }
+#swap { font:21px/1 Georgia; color:var(--muted); background:transparent; padding:4px 9px }
+#swap:hover { color:var(--russet) }
+table { width:100%; border-collapse:collapse; margin:12px auto 8px }
+th,td { font:14px var(--mono); padding:5px 0; text-align:right; width:31%; border-bottom:1px solid var(--hair) }
+th { font:14px var(--sans); color:var(--muted) }
+th:first-child { text-align:left; width:38% }
+th:nth-child(2),td:nth-child(2) { color:var(--teal) }
+th:nth-child(3),td:nth-child(3) { color:var(--russet) }
+.mass { display:flex; align-items:baseline; font:600 16px var(--serif); gap:6px }
+.mass sub { margin-left:-6px }
+.mass output { margin-left:auto; font:600 25px Georgia,serif }
+.controls { border-bottom:1px solid var(--line); padding-block:10px }
+.controls .slider { min-width:180px }
+#zero { color:var(--teal); font-size:13px }
+.matrices { display:grid; grid-template-columns:minmax(0,1fr) 7% minmax(0,1fr) 9% minmax(0,1fr); padding:15px 3% 0; max-width:1050px; margin:auto }
+.matrices section { text-align:center; min-width:0 }
+.matrices h3 { font-size:clamp(14px,1.7vw,18px); margin:0 0 8px 6%; white-space:nowrap }
+.matrices h3 i { font-family:Georgia }
+.matrices .op { align-self:center; text-align:center; font:24px/1.1 Georgia; color:var(--muted) }
+.matrices .softmax { font-size:clamp(11px,1.5vw,17px); margin-left:6% }
+.softmax:after { content:'⟶'; display:block; font:24px/1 Georgia }
+.matrix { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); grid-template-rows:repeat(12,1fr); gap:1px; aspect-ratio:1; color:var(--muted); touch-action:pan-y }
+.matrix span { font:clamp(9px,1.2vw,12px) var(--mono); display:flex; align-items:center; justify-content:center }
+.matrix .axis { font-weight:bold; background:var(--tint); color:#094a43 }
+.matrix button { border:0; border-radius:1px; min-height:0; padding:0; position:relative; cursor:crosshair }
+.matrix button.in-row:before { content:''; position:absolute; inset:0; border-block:1px solid #1c44335e }
+.matrix button.in-col:after { content:''; position:absolute; inset:0; border-inline:1px solid #a4482b61 }
+.matrix button.chosen { outline:2px solid #182826; box-shadow:inset 0 0 0 2px white; z-index:1 }
+.matrix button:focus-visible { outline-color:#ab4225 }
+.matrices output { display:block; padding:5px 0; margin-left:7%; font:600 14px var(--mono) }
+#offset output { color:var(--russet) }
+.scale { margin:8px 0 3px 8%; font:11px var(--mono); color:var(--muted); display:flex; align-items:center; justify-content:space-between; gap:6px }
+.scale i { height:6px; flex:1; background:linear-gradient(90deg,#ab492c,#f4f0e5,#105f56) }
+#result .scale i { background:linear-gradient(90deg,#f4f0e5,#105f56) }
+.comparison { border-top:1px solid var(--line); padding:12px 4% 14px }
+.legend { display:flex; justify-content:space-between; gap:6px; color:var(--muted); font-size:13px; align-items:baseline; flex-wrap:wrap }
+.legend div span { white-space:nowrap }
+.legend div span:before { content:''; display:inline-block; width:10px; height:10px; background:#ce8968; margin:0 4px 0 12px }
+.legend div span+span:before { background:var(--teal) }
+#bars { display:flex; height:104px; margin:8px 0 }
+#bars button { position:relative; flex:1; padding:0 0 22px; background:transparent; border:0; color:var(--muted); display:flex; justify-content:center; gap:4%; align-items:end; font:13px var(--mono) }
+#bars button.chosen { background:#dfece582; color:var(--teal); font-weight:bold; box-shadow:inset 0 0 0 1px #93b2a9 }
+#bars button i { width:25%; max-width:24px; background:#ce8968 }
+#bars button i+i { background:var(--teal) }
+#bars button span { position:absolute; inset:auto 0 4px; text-align:center }
+#bars button:after { position:absolute; inset:auto 0 21px; content:''; border-bottom:1px solid var(--line) }
+#weights { font:600 14px var(--mono); color:var(--teal) }
+@media(max-width:760px) {
+ .pair-section { grid-template-columns:49% 51% }
+ .chooser select { margin-left:0; padding:4px }
+ .controls { padding:8px; gap:8px 12px }
+ .controls label { gap:4px }
+ .controls select { padding:5px }
+ .matrices { padding-inline:1% }
+ .matrix span { font-size:9px }
+ .matrices output { font-size:12px }
+ .legend h3 { font-size:16px }
+ .scale { font-size:10px }
+}
+@media(max-width:610px) {
+ .pair-section { grid-template-columns:100% }
+ .scene { border:0; border-bottom:1px solid var(--line) }
+ .selection { padding:10px 0; width:92% }
+ .scene canvas { height:187px }
+ .mass output { font-size:21px }
+ th,td { font-size:13px; padding:3px 0 }
+ table { margin-block:5px }
+ .controls { justify-content:space-around; padding:8px 4% }
+ .controls .slider { order:3; min-width:100%; gap:12px }
+ .matrices { grid-template-columns:1fr 5% 1fr 5% 1fr; padding:13px 2% 0 }
+ .matrices h3 { font-size:13px; margin-left:0 }
+ .matrix { grid-template-columns:repeat(11,1fr); grid-template-rows:repeat(11,1fr); gap:.5px }
+ .matrix span { display:none }
+ .matrices output { font-size:11px; margin:0 }
+ .matrices .op { font-size:16px }
+ .matrices .softmax { font-size:0 }
+ .softmax:after { content:'→'; font:16px/1 Georgia }
+ .matrix button.chosen { outline-width:1.5px; box-shadow:inset 0 0 0 1px white }
+ .scale { margin-left:0; gap:2px }
+ .caption,.legend { font-size:12px }
+ .legend div span:before { margin-left:5px }
+ .legend h3 { font-size:15px }
+ #bars button { font-size:11px }
+ #weights { font-size:13px }
+}
+@media(max-width:370px) { .matrices h3 { font-size:12px } .matrices output {font-size:10px} }

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GELU 与 SwiGLU 的计算路径</title>
+<link rel="stylesheet" href="base.css"><link rel="stylesheet" href="modern.css">
+<script defer src="common.js"></script><script defer src="modern.js"></script>
+</head>
+<body><main id="swiglu">
+  <div class="top"><h2>前馈网络中的门控</h2><div class="tools"><button id="random">随机输入</button><button id="reset">重置</button></div></div>
+  <div class="source paper">
+    <b>输入 x</b><span class="hint">拖动圆点，改变两条路径共用的 6 维向量</span>
+    <div class="barchart" id="gate-input"></div>
+  </div>
+  <div class="streams">
+    <section id="gelu"><h3>GELU FFN</h3></section>
+    <section id="gate"><h3>SwiGLU FFN</h3></section>
+  </div>
+  <div class="readout" id="inspect"></div>
+  <div class="foot"><span>点击色块选中分量，悬停查看数值。中间层的同一列对应同一分量。</span><span><b style="color:var(--teal)">青色为正</b>　<b style="color:var(--neg)">赭色为负</b>　颜色越深，绝对值越大</span></div>
+</main></body></html>
